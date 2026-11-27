@@ -1755,7 +1755,7 @@ async function startServer() {
     res.status(502).json({ error: `ไม่สามารถบันทึกลง Google Sheets ได้ในขณะนี้ (${sheetRes.reason})` });
   });
 
-  // Live stock quote + 5Y daily OHLCV proxy with graceful fallback signal
+  // Live stock quote + 5Y daily OHLCV proxy + live P/E with graceful fallback signal
   app.get('/api/stock/:ticker', async (req: Request, res: Response) => {
     const ticker = normalizeTickerSymbol(String(req.params.ticker || ''));
     if (!/^[A-Z0-9.\-^]{1,18}$/.test(ticker)) {
@@ -1763,20 +1763,32 @@ async function startServer() {
       return;
     }
 
+    const pePromise = lookupLiveStockSummaries([ticker])
+      .then((m) => m.get(ticker) ?? null)
+      .catch(() => null);
+
     try {
       const controller = new AbortController();
       const timeout = setTimeout(() => controller.abort(), 3500);
       const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(ticker)}?range=5y&interval=1d`;
-      const upstream = await fetch(url, {
-        headers: {
-          'User-Agent': 'Mozilla/5.0 (compatible; ChalipRadar/1.0)',
-        },
-        signal: controller.signal,
-      });
+      const [upstream, liveQuote] = await Promise.all([
+        fetch(url, {
+          headers: {
+            'User-Agent': 'Mozilla/5.0 (compatible; ChalipRadar/1.0)',
+          },
+          signal: controller.signal,
+        }).catch(() => null),
+        pePromise,
+      ]);
       clearTimeout(timeout);
 
-      if (!upstream.ok) {
-        res.json({ live: false });
+      if (!upstream || !upstream.ok) {
+        res.json({
+          live: false,
+          ticker,
+          currentPe: liveQuote?.currentPe ?? null,
+          peSource: liveQuote?.source ?? null,
+        });
         return;
       }
 
@@ -1809,7 +1821,12 @@ async function startServer() {
       const timestamps = result?.timestamp;
       const quote = result?.indicators?.quote?.[0];
       if (!result || !timestamps || !quote?.close || timestamps.length < 20) {
-        res.json({ live: false });
+        res.json({
+          live: false,
+          ticker,
+          currentPe: liveQuote?.currentPe ?? null,
+          peSource: liveQuote?.source ?? null,
+        });
         return;
       }
 
@@ -1831,7 +1848,12 @@ async function startServer() {
       }
 
       if (history.length < 20) {
-        res.json({ live: false });
+        res.json({
+          live: false,
+          ticker,
+          currentPe: liveQuote?.currentPe ?? null,
+          peSource: liveQuote?.source ?? null,
+        });
         return;
       }
 
@@ -1843,15 +1865,23 @@ async function startServer() {
       res.json({
         live: true,
         ticker: result.meta?.symbol || ticker,
-        name: result.meta?.longName || result.meta?.shortName || ticker,
+        name: cleanCompanyName(result.meta?.longName || result.meta?.shortName, ticker),
         currency: result.meta?.currency || (ticker.endsWith('.BK') ? 'THB' : 'USD'),
         currentPrice: Number(currentPrice.toFixed(2)),
         latestVolume: result.meta?.regularMarketVolume || latest.volume,
         changePct: Number(changePct.toFixed(2)),
+        currentPe: liveQuote?.currentPe ?? null,
+        peSource: liveQuote?.source ?? null,
         history,
       });
     } catch {
-      res.json({ live: false });
+      const liveQuote = await pePromise;
+      res.json({
+        live: false,
+        ticker,
+        currentPe: liveQuote?.currentPe ?? null,
+        peSource: liveQuote?.source ?? null,
+      });
     }
   });
 

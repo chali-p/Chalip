@@ -23,7 +23,14 @@ import {
   Settings,
 } from 'lucide-react';
 import type { AlertRule, LiveQuoteSummary, TaskRadarItem } from '../types';
-import { formatPrice, isAlertTriggered } from '../utils/stockCalculations';
+import { KawaiiBrownBearMarker, KawaiiWhiteBearMarker } from './KawaiiMarkers';
+import {
+  PE_GAUGE_MAX,
+  formatPeNumber,
+  formatPrice,
+  getPeVisual,
+  isAlertTriggered,
+} from '../utils/stockCalculations';
 
 interface ManageRadarViewProps {
   isAdmin: boolean;
@@ -128,57 +135,6 @@ const GOOGLE_FINANCE_APPS_SCRIPT = `function doPost(e) {
   return ContentService.createTextOutput(JSON.stringify({ ok: true }))
     .setMimeType(ContentService.MimeType.JSON);
 }`;
-
-const PE_GAUGE_MAX = 40;
-
-function formatPeNumber(val: number): string {
-  return Number.isInteger(val) ? String(val) : val.toFixed(1);
-}
-
-function getPeVisual(currentPe?: number | null) {
-  if (currentPe === null || currentPe === undefined || !Number.isFinite(currentPe) || currentPe <= 0) {
-    return {
-      hasPe: false,
-      label: 'N/A · ยังขาดทุน',
-      badgeClass: 'bg-[#F3F4F6] text-[#4B5563] border-[#D1D5DB]',
-      dotClass: 'bg-[#6B7280]',
-      summaryText: 'บริษัทยังขาดทุน (ยังคำนวณระยะเวลาคืนทุนไม่ได้)',
-      gaugePct: null as number | null,
-    };
-  }
-
-  const gaugePct = Math.min(100, Math.max(0, (currentPe / PE_GAUGE_MAX) * 100));
-  const yearsText = `ใช้เวลาคืนทุนประมาณ ${formatPeNumber(currentPe)} ปี`;
-
-  if (currentPe < 15) {
-    return {
-      hasPe: true,
-      label: 'ราคาถูก/คืนทุนไว',
-      badgeClass: 'bg-[#ECFDF5] text-[#15803D] border-[#A7F3D0]',
-      dotClass: 'bg-[#22C55E]',
-      summaryText: yearsText,
-      gaugePct,
-    };
-  }
-  if (currentPe <= 25) {
-    return {
-      hasPe: true,
-      label: 'ราคากลางๆ',
-      badgeClass: 'bg-[#FFFBEB] text-[#B45309] border-[#FDE68A]',
-      dotClass: 'bg-[#F59E0B]',
-      summaryText: yearsText,
-      gaugePct,
-    };
-  }
-  return {
-    hasPe: true,
-    label: 'ราคาเริ่มแพง',
-    badgeClass: 'bg-[#FFF1F2] text-[#BE123C] border-[#FECDD3]',
-    dotClass: 'bg-[#EF4444]',
-    summaryText: yearsText,
-    gaugePct,
-  };
-}
 
 interface WatchlistCardProps {
   rule: AlertRule;
@@ -443,8 +399,8 @@ const WatchlistStockCard: React.FC<WatchlistCardProps> = ({
         </div>
 
         {/* Progress / Gauge Bar showing cheap -> fair -> expensive */}
-        <div className="space-y-1">
-          <div className="relative h-3 rounded-full overflow-visible bg-[#E5E7EB]">
+        <div className="space-y-3 pt-2">
+          <div className="relative h-3 rounded-full overflow-visible bg-[#E5E7EB] my-3">
             {peVisual.hasPe ? (
               <div className="w-full h-full rounded-full overflow-hidden flex">
                 {/* 0 - 15 (37.5%) Green */}
@@ -458,26 +414,36 @@ const WatchlistStockCard: React.FC<WatchlistCardProps> = ({
               <div className="w-full h-full rounded-full bg-[#E5E7EB]" />
             )}
 
-            {/* Target P/E vertical marker */}
+            {/* Target P/E Kawaii White Bear marker */}
             {targetPePct !== null && (
               <div
                 style={{ left: `${targetPePct}%` }}
-                title={`เป้าหมาย P/E: ${rule.targetPe}`}
-                className="absolute top-1/2 -translate-x-1/2 -translate-y-1/2 w-1 h-4.5 rounded-sm bg-[#36222B] border border-white z-10"
-              />
+                title={`น้องหมีสีขาว · เป้าหมาย P/E: ${rule.targetPe}`}
+                className="absolute top-1/2 -translate-x-1/2 -translate-y-1/2 z-10 flex items-center justify-center transition-transform hover:scale-110"
+              >
+                <KawaiiWhiteBearMarker
+                  size={40}
+                  title={`น้องหมีสีขาว · เป้าหมาย P/E: ${rule.targetPe}`}
+                />
+              </div>
             )}
 
-            {/* Current P/E dot */}
+            {/* Current P/E Kawaii Brown Bear marker */}
             {peVisual.gaugePct !== null && (
               <div
                 style={{ left: `${peVisual.gaugePct}%` }}
-                title={`P/E ปัจจุบัน: ${rule.currentPe}`}
-                className={`absolute top-1/2 -translate-x-1/2 -translate-y-1/2 w-4 h-4 rounded-full border-2 border-white shadow-md z-20 ${peVisual.dotClass}`}
-              />
+                title={`น้องหมีสีน้ำตาล · P/E ปัจจุบัน: ${rule.currentPe}`}
+                className="absolute top-1/2 -translate-x-1/2 -translate-y-1/2 z-20 flex items-center justify-center transition-transform hover:scale-110"
+              >
+                <KawaiiBrownBearMarker
+                  size={44}
+                  title={`น้องหมีสีน้ำตาล · P/E ปัจจุบัน: ${rule.currentPe}`}
+                />
+              </div>
             )}
           </div>
 
-          <div className="flex items-center justify-between text-[10px] font-mono text-[#7A5967]">
+          <div className="flex items-center justify-between text-[10px] font-mono text-[#7A5967] pt-1">
             <span>0</span>
             <span className="text-[#15803D] font-semibold">15 (ถูก)</span>
             <span className="text-[#B45309] font-semibold">25 (กลาง)</span>

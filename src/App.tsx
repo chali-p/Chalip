@@ -156,9 +156,18 @@ export default function App() {
             currentPrice: json.currentPrice,
             latestVolume: json.latestVolume || baseMeta.latestVolume,
             changePct: json.changePct,
+            currentPe: json.currentPe ?? null,
+            peSource: json.peSource ?? null,
             history: json.history,
             isLive: true,
           });
+        } else if (json && (json.currentPe !== undefined || json.ticker)) {
+          setStockData((prev) => ({
+            ...prev,
+            ticker: json.ticker || prev.ticker,
+            currentPe: json.currentPe ?? prev.currentPe ?? null,
+            peSource: json.peSource ?? prev.peSource ?? null,
+          }));
         }
       }
     } catch {

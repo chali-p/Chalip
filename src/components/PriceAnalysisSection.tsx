@@ -1,13 +1,22 @@
 import React, { useMemo, useState } from 'react';
-import { Calendar, ArrowDownRight, ArrowUpRight, RefreshCw, Building2, Users, Sparkles, ChevronDown, ChevronUp, Table2 } from 'lucide-react';
+import { Calendar, ArrowDownRight, ArrowUpRight, RefreshCw, Building2, Users, Sparkles, ChevronDown, ChevronUp, Table2, Gauge } from 'lucide-react';
 import type { AlertRule, CustomUnit, StockSeriesData, TimeframePreset } from '../types';
 import {
+  KawaiiBrownBearMarker,
+  KawaiiWhiteBearMarker,
+  KawaiiCatMarker,
+  KawaiiDogMarker,
+} from './KawaiiMarkers';
+import {
+  PE_GAUGE_MAX,
   computePeriodSummary,
   computeYearlyBreakdown,
   customToDays,
+  formatPeNumber,
   formatPrice,
   formatThaiShortDate,
   formatVolume,
+  getPeVisual,
   presetToDays,
   sliceHistoryByDays,
 } from '../utils/stockCalculations';
@@ -112,6 +121,26 @@ export const PriceAnalysisSection: React.FC<PriceAnalysisSectionProps> = ({
 
   const hoveredPoint = hoverIdx !== null && chartGeom ? chartGeom.points[hoverIdx] : null;
   const isUp = stock.changePct >= 0;
+
+  const matchingAlertWithPe = tickerAlerts.find((a) => typeof a.currentPe === 'number' && a.currentPe > 0);
+  const effectivePe =
+    stock.currentPe !== undefined && stock.currentPe !== null
+      ? stock.currentPe
+      : stock.currentPe === null
+      ? matchingAlertWithPe?.currentPe ?? null
+      : matchingAlertWithPe?.currentPe ?? null;
+  const targetPe = tickerAlerts.find((a) => typeof a.targetPe === 'number' && a.targetPe > 0)?.targetPe ?? null;
+  const peVisual = getPeVisual(effectivePe);
+  const peTargetReached =
+    typeof effectivePe === 'number' &&
+    effectivePe > 0 &&
+    typeof targetPe === 'number' &&
+    targetPe > 0 &&
+    effectivePe <= targetPe;
+  const targetPePct =
+    typeof targetPe === 'number' && targetPe > 0
+      ? Math.min(100, Math.max(0, (targetPe / PE_GAUGE_MAX) * 100))
+      : null;
 
   const handleSvgPointer = (clientX: number, rect: DOMRect) => {
     if (!chartGeom || chartGeom.points.length === 0) return;
@@ -525,9 +554,109 @@ export const PriceAnalysisSection: React.FC<PriceAnalysisSectionProps> = ({
           )}
         </div>
 
-        {/* Price Range Bar with Current Price Capsule Marker */}
+        {/* Single-Stock P/E Summary Strip (shows ONLY the currently viewed/searched ticker) */}
+        <div
+          className={`rounded-xl border px-4 sm:px-5 py-3.5 space-y-2.5 ${
+            peTargetReached
+              ? 'bg-[#F7FEF9] border-[#A7F3D0]'
+              : 'bg-[#FFF9FB] border-[#F4DFE7]'
+          }`}
+        >
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <span className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-bold text-[#36222B]">
+                <Gauge className="w-4 h-4 text-[#B53866] shrink-0" />
+                <span>ค่า P/E ({stock.ticker}):</span>
+                <span className="font-mono text-base sm:text-lg font-extrabold text-[#36222B] tabular-nums">
+                  {loading && stock.currentPe === undefined
+                    ? '...'
+                    : peVisual.hasPe && effectivePe
+                    ? formatPeNumber(effectivePe)
+                    : 'N/A'}
+                </span>
+              </span>
+
+              <span
+                className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg border text-[11px] font-bold ${peVisual.badgeClass}`}
+              >
+                <span className={`w-2 h-2 rounded-full shrink-0 ${peVisual.dotClass}`} />
+                <span>{peVisual.label}</span>
+              </span>
+
+              {targetPe !== null && (
+                <span
+                  className={`text-[11px] font-mono font-semibold px-2 py-0.5 rounded-lg border ${
+                    peTargetReached
+                      ? 'bg-[#DCFCE7] border-[#86EFAC] text-[#15803D]'
+                      : 'bg-white border-[#ECCAD7] text-[#6F4C5B]'
+                  }`}
+                >
+                  {peTargetReached ? `ถึงเป้า ≤ ${formatPeNumber(targetPe)} แล้ว` : `เป้าเรดาร์ ≤ ${formatPeNumber(targetPe)}`}
+                </span>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <span className="font-semibold text-[#4C323E]">
+                {loading && stock.currentPe === undefined ? 'กำลังดึงค่า P/E ล่าสุด...' : peVisual.summaryText}
+              </span>
+              {stock.peSource && (
+                <span className="text-[11px] text-[#8C6474]">· {stock.peSource}</span>
+              )}
+            </div>
+          </div>
+
+          <div className="space-y-3 pt-2">
+            <div className="relative h-3 rounded-full overflow-visible bg-[#E5E7EB] my-3">
+              {peVisual.hasPe ? (
+                <div className="w-full h-full rounded-full overflow-hidden flex">
+                  <div className="h-full bg-[#86EFAC]" style={{ width: '37.5%' }} />
+                  <div className="h-full bg-[#FDE047]" style={{ width: '25%' }} />
+                  <div className="h-full bg-[#FCA5A5]" style={{ width: '37.5%' }} />
+                </div>
+              ) : (
+                <div className="w-full h-full rounded-full bg-[#E5E7EB]" />
+              )}
+
+              {targetPePct !== null && (
+                <div
+                  style={{ left: `${targetPePct}%` }}
+                  title={`น้องหมีสีขาว · เป้าหมาย P/E: ${targetPe}`}
+                  className="absolute top-1/2 -translate-x-1/2 -translate-y-1/2 z-10 flex items-center justify-center transition-transform hover:scale-110"
+                >
+                  <KawaiiWhiteBearMarker
+                    size={42}
+                    title={`น้องหมีสีขาว · เป้าหมาย P/E: ${targetPe}`}
+                  />
+                </div>
+              )}
+
+              {peVisual.gaugePct !== null && (
+                <div
+                  style={{ left: `${peVisual.gaugePct}%` }}
+                  title={`น้องหมีสีน้ำตาล · P/E ปัจจุบัน: ${effectivePe}`}
+                  className="absolute top-1/2 -translate-x-1/2 -translate-y-1/2 z-20 flex items-center justify-center transition-transform hover:scale-110"
+                >
+                  <KawaiiBrownBearMarker
+                    size={46}
+                    title={`น้องหมีสีน้ำตาล · P/E ปัจจุบัน: ${effectivePe}`}
+                  />
+                </div>
+              )}
+            </div>
+
+            <div className="flex items-center justify-between text-[10px] font-mono text-[#7A5967] pt-1">
+              <span>0</span>
+              <span className="text-[#15803D] font-semibold">15 (ถูก)</span>
+              <span className="text-[#B45309] font-semibold">25 (กลาง)</span>
+              <span className="text-[#BE123C] font-semibold">40+ (แพง)</span>
+            </div>
+          </div>
+        </div>
+
+        {/* Price Range Bar with Kawaii Cat (Current Price) & Dog (Alert Target) */}
         <div className="bg-[#FFF8FA] border border-[#F4DFE7] rounded-xl px-4 sm:px-5 pt-3.5 pb-4">
-          <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-medium text-[#6F4C5B] mb-7">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-medium text-[#6F4C5B] mb-14">
             <span>แถบวัดระดับราคาในช่วง {activeTimeLabel}</span>
             <div className="flex flex-wrap items-center gap-2 sm:gap-3 font-mono tabular-nums text-[11px] sm:text-xs">
               <span className="text-[#6F4C5B]">
@@ -546,7 +675,7 @@ export const PriceAnalysisSection: React.FC<PriceAnalysisSectionProps> = ({
             {/* Gradient Range Track */}
             <div className="h-3.5 rounded-full bg-gradient-to-r from-[#F9D8E4] via-[#EE9AB8] to-[#B53866] shadow-inner" />
 
-            {/* Optional target alert pins on the bar */}
+            {/* Optional target alert pins on the bar (Kawaii Dog) */}
             {tickerAlerts.map((alert) => {
               const span = summary.high - summary.low;
               if (span <= 0) return null;
@@ -556,35 +685,44 @@ export const PriceAnalysisSection: React.FC<PriceAnalysisSectionProps> = ({
                 <div
                   key={alert.id}
                   style={{ left: `${pct}%` }}
-                  title={`เป้าแจ้งเตือน LINE: ${formatPrice(alert.targetPrice, stock.currency)}`}
-                  className="absolute top-1/2 -translate-x-1/2 -translate-y-1/2 w-2.5 h-5 rounded-sm bg-[#36222B]/80 border border-white z-10"
-                />
+                  title={`น้องหมา · เป้าแจ้งเตือน LINE: ${formatPrice(alert.targetPrice, stock.currency)}`}
+                  className="absolute top-1/2 -translate-x-1/2 -translate-y-1/2 z-10 flex items-center justify-center transition-transform hover:scale-110"
+                >
+                  <KawaiiDogMarker
+                    size={44}
+                    title={`น้องหมา · เป้าแจ้งเตือน LINE: ${formatPrice(alert.targetPrice, stock.currency)}`}
+                  />
+                </div>
               );
             })}
 
-            {/* Current Price Circle + Deep Pink Capsule Marker */}
+            {/* Current Price Kawaii Cat Marker + Deep Pink Capsule */}
             <div
               style={{ left: `${summary.positionPct}%` }}
               className="absolute top-1/2 -translate-x-1/2 -translate-y-1/2 z-20 flex flex-col items-center"
             >
-              {/* Deep Pink Capsule above the dot */}
+              {/* Deep Pink Capsule above the kawaii cat */}
               <div
                 style={{
                   transform: `translateX(${
                     summary.positionPct < 10 ? '26%' : summary.positionPct > 90 ? '-26%' : '0%'
                   })`,
                 }}
-                className="mb-2.5 -mt-11 px-3 py-1 rounded-full bg-[#B53866] text-white text-xs font-mono font-bold shadow-md whitespace-nowrap tabular-nums"
+                className="mb-1.5 -mt-[48px] px-3 py-1 rounded-full bg-[#B53866] text-white text-xs font-mono font-bold shadow-md whitespace-nowrap tabular-nums"
               >
                 {formatPrice(stock.currentPrice, stock.currency)}
               </div>
 
-              {/* Circle marker on track */}
-              <div className="w-5 h-5 rounded-full bg-white border-[3.5px] border-[#B53866] shadow-md" />
+              {/* Kawaii Cat marker on track */}
+              <KawaiiCatMarker
+                size={48}
+                className="transition-transform hover:scale-110"
+                title={`น้องแมว · ราคาปัจจุบัน: ${formatPrice(stock.currentPrice, stock.currency)}`}
+              />
             </div>
 
             {/* 0% Left & 100% Right Labels */}
-            <div className="flex items-start justify-between mt-3 text-xs">
+            <div className="flex items-start justify-between mt-4 text-xs">
               <div>
                 <div className="font-mono font-bold text-[#36222B] tabular-nums">
                   {formatPrice(summary.low, stock.currency)}{' '}

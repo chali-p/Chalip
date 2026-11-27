@@ -29,6 +29,8 @@ export interface StockMeta {
 export interface StockSeriesData extends StockMeta {
   history: DailyBar[];
   isLive: boolean;
+  currentPe?: number | null;
+  peSource?: string | null;
 }
 
 export type TimeframePreset = '3M' | '6M' | '9M' | '1Y' | '2Y' | '3Y' | '4Y' | '5Y';

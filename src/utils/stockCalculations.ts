@@ -202,3 +202,55 @@ export function isAlertTriggered(rule: AlertRule, currentPrice: number): boolean
   }
   return currentPrice <= rule.targetPrice;
 }
+
+export const PE_GAUGE_MAX = 40;
+
+export function formatPeNumber(val: number): string {
+  return Number.isInteger(val) ? String(val) : val.toFixed(1);
+}
+
+export function getPeVisual(currentPe?: number | null) {
+  if (currentPe === null || currentPe === undefined || !Number.isFinite(currentPe) || currentPe <= 0) {
+    return {
+      hasPe: false,
+      label: 'N/A · ยังขาดทุน',
+      badgeClass: 'bg-[#F3F4F6] text-[#4B5563] border-[#D1D5DB]',
+      dotClass: 'bg-[#6B7280]',
+      summaryText: 'บริษัทยังขาดทุน (ยังคำนวณระยะเวลาคืนทุนไม่ได้)',
+      gaugePct: null as number | null,
+    };
+  }
+
+  const gaugePct = Math.min(100, Math.max(0, (currentPe / PE_GAUGE_MAX) * 100));
+  const yearsText = `ใช้เวลาคืนทุนประมาณ ${formatPeNumber(currentPe)} ปี`;
+
+  if (currentPe < 15) {
+    return {
+      hasPe: true,
+      label: 'ราคาถูก/คืนทุนไว',
+      badgeClass: 'bg-[#ECFDF5] text-[#15803D] border-[#A7F3D0]',
+      dotClass: 'bg-[#22C55E]',
+      summaryText: yearsText,
+      gaugePct,
+    };
+  }
+  if (currentPe <= 25) {
+    return {
+      hasPe: true,
+      label: 'ราคากลางๆ',
+      badgeClass: 'bg-[#FFFBEB] text-[#B45309] border-[#FDE68A]',
+      dotClass: 'bg-[#F59E0B]',
+      summaryText: yearsText,
+      gaugePct,
+    };
+  }
+  return {
+    hasPe: true,
+    label: 'ราคาเริ่มแพง',
+    badgeClass: 'bg-[#FFF1F2] text-[#BE123C] border-[#FECDD3]',
+    dotClass: 'bg-[#EF4444]',
+    summaryText: yearsText,
+    gaugePct,
+  };
+}
+
