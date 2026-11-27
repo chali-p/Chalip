@@ -1,5 +1,15 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Globe, Search, TrendingUp, Flag, X } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Globe,
+  Search,
+  TrendingUp,
+  Flag,
+  X,
+  ChevronsRight,
+  ChevronsLeft,
+  PanelRightClose,
+  GripVertical,
+} from 'lucide-react';
 import type { StockMeta } from '../types';
 import { formatPrice, formatVolume } from '../utils/stockCalculations';
 
@@ -19,11 +29,28 @@ interface MarketSelectorProps {
 
 const QUICK_PICKS = ['NVDA', 'PLTR', 'ONDS', 'TSLA', 'AAPL', 'BDMS.BK', 'DELTA.BK', 'PTT.BK'];
 
-const TAB_OPTIONS: Array<{ id: MarketTab; label: string; Icon: React.ComponentType<{ className?: string }> }> = [
-  { id: 'search', label: 'ค้นหาหุ้นเอง', Icon: Search },
-  { id: 'global', label: 'Top 50 ทั่วโลก', Icon: Globe },
-  { id: 'us', label: 'Top 50 สหรัฐฯ', Icon: Flag },
+const TAB_OPTIONS: Array<{
+  id: MarketTab;
+  label: string;
+  shortLabel: string;
+  Icon: React.ComponentType<{ className?: string }>;
+}> = [
+  { id: 'search', label: 'ค้นหาหุ้นเอง', shortLabel: 'ค้นหา', Icon: Search },
+  { id: 'global', label: 'Top 50 ทั่วโลก', shortLabel: 'ทั่วโลก', Icon: Globe },
+  { id: 'us', label: 'Top 50 สหรัฐฯ', shortLabel: 'สหรัฐฯ', Icon: Flag },
 ];
+
+const MIN_WIDTH = 220;
+const COMPACT_WIDTH = 256;
+const DEFAULT_WIDTH = 440;
+const MAX_WIDTH = 580;
+
+function getInitialWidth(): number {
+  if (typeof window === 'undefined') return DEFAULT_WIDTH;
+  if (window.innerWidth < 640) return Math.min(310, Math.max(MIN_WIDTH, window.innerWidth - 28));
+  if (window.innerWidth < 1024) return Math.min(380, Math.floor(window.innerWidth * 0.5));
+  return DEFAULT_WIDTH;
+}
 
 export const MarketSelector: React.FC<MarketSelectorProps> = ({
   isOpen,
@@ -38,16 +65,68 @@ export const MarketSelector: React.FC<MarketSelectorProps> = ({
 }) => {
   const [searchInput, setSearchInput] = useState('');
   const [listFilter, setListFilter] = useState('');
+  const [drawerWidth, setDrawerWidth] = useState<number>(getInitialWidth);
+  const [isCollapsed, setIsCollapsed] = useState<boolean>(false);
+  const [isResizing, setIsResizing] = useState<boolean>(false);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const dragStartRef = useRef<{ startX: number; startWidth: number } | null>(null);
+
+  const clampWidth = useCallback((w: number) => {
+    const viewportMax =
+      typeof window !== 'undefined' ? Math.min(MAX_WIDTH, Math.max(MIN_WIDTH, window.innerWidth - 16)) : MAX_WIDTH;
+    return Math.round(Math.min(viewportMax, Math.max(MIN_WIDTH, w)));
+  }, []);
+
+  // Re-expand automatically if reopened or tab switched while collapsed
+  useEffect(() => {
+    if (isOpen) {
+      setIsCollapsed(false);
+    }
+  }, [isOpen, activeTab]);
+
+  // Keep width inside viewport when rotating phone or resizing browser
+  useEffect(() => {
+    const handleResize = () => {
+      setDrawerWidth((prev) => clampWidth(prev));
+    };
+    window.addEventListener('resize', handleResize);
+    return () => window.removeEventListener('resize', handleResize);
+  }, [clampWidth]);
+
+  // Pointer drag-to-resize on the left border (works with mouse & touch)
+  useEffect(() => {
+    if (!isResizing) return;
+
+    const handlePointerMove = (e: PointerEvent) => {
+      const start = dragStartRef.current;
+      if (!start) return;
+      const delta = start.startX - e.clientX;
+      setDrawerWidth(clampWidth(start.startWidth + delta));
+    };
+
+    const handlePointerUp = () => {
+      setIsResizing(false);
+      dragStartRef.current = null;
+    };
+
+    window.addEventListener('pointermove', handlePointerMove);
+    window.addEventListener('pointerup', handlePointerUp);
+    window.addEventListener('pointercancel', handlePointerUp);
+    return () => {
+      window.removeEventListener('pointermove', handlePointerMove);
+      window.removeEventListener('pointerup', handlePointerUp);
+      window.removeEventListener('pointercancel', handlePointerUp);
+    };
+  }, [isResizing, clampWidth]);
 
   useEffect(() => {
-    if (isOpen && activeTab === 'search') {
+    if (isOpen && !isCollapsed && activeTab === 'search') {
       const timer = window.setTimeout(() => {
         searchInputRef.current?.focus();
       }, 120);
       return () => window.clearTimeout(timer);
     }
-  }, [isOpen, activeTab]);
+  }, [isOpen, isCollapsed, activeTab]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -57,6 +136,22 @@ export const MarketSelector: React.FC<MarketSelectorProps> = ({
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isOpen, onClose]);
+
+  const handleStartResize = (e: React.PointerEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    dragStartRef.current = { startX: e.clientX, startWidth: drawerWidth };
+    setIsResizing(true);
+  };
+
+  const isNarrow = drawerWidth <= 325;
+
+  const handleToggleCompactWidth = () => {
+    if (isNarrow) {
+      setDrawerWidth(clampWidth(DEFAULT_WIDTH));
+    } else {
+      setDrawerWidth(clampWidth(COMPACT_WIDTH));
+    }
+  };
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -79,200 +174,350 @@ export const MarketSelector: React.FC<MarketSelectorProps> = ({
   }, [activeList, listFilter]);
 
   return (
-    <aside
-      id="market-section"
-      aria-label="แผงเลือกหุ้นและวอลุ่ม Top 50"
-      aria-hidden={!isOpen}
-      className={`fixed inset-y-0 right-0 z-40 w-full sm:w-[460px] lg:w-[520px] bg-[#FFFDFB] border-l border-[#ECCAD7] shadow-[-16px_0_40px_-14px_rgba(181,56,102,0.22)] flex flex-col transition-transform duration-300 ease-out ${
-        isOpen ? 'translate-x-0 pointer-events-auto' : 'translate-x-full pointer-events-none'
-      }`}
-    >
-      {/* Drawer Top Header */}
-      <div className="px-5 py-4 border-b border-[#F4DCE5] bg-[#FFF8FA] space-y-3 shrink-0">
-        <div className="flex items-center justify-between gap-3">
-          <div>
-            <h2 className="text-base font-bold text-[#36222B]">
-              เลือกหุ้นและวอลุ่มตลาด
-            </h2>
-            <p className="text-xs text-[#7A5967]">
-              คลิกเลือกหุ้นเพื่อดูกราฟด้านซ้ายได้ทันที
-            </p>
-          </div>
+    <>
+      {/* Minimized Right-Edge Docked Tab when Collapsed Sideways */}
+      {isOpen && isCollapsed && (
+        <div className="fixed right-0 top-1/2 -translate-y-1/2 z-40 flex flex-col items-end">
           <button
             type="button"
-            onClick={onClose}
-            aria-label="ปิดแผงเลือกหุ้น"
-            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-semibold bg-white border border-[#ECCAD7] text-[#6F4C5B] hover:border-[#B53866] hover:text-[#B53866] transition-colors cursor-pointer shrink-0"
+            onClick={() => setIsCollapsed(false)}
+            aria-label="กางแถบวอลุ่มหุ้นออก"
+            title="แตะเพื่อกางแถบวอลุ่มหุ้นออก"
+            className="flex flex-col items-center gap-1.5 py-3.5 px-2 rounded-l-2xl bg-[#B53866] hover:bg-[#9E2E58] text-white shadow-[-6px_4px_20px_-4px_rgba(181,56,102,0.4)] border border-r-0 border-[#F2DAE3] transition-transform cursor-pointer"
           >
-            <X className="w-3.5 h-3.5" />
-            <span>ปิด</span>
+            <ChevronsLeft className="w-4 h-4 shrink-0" />
+            <span className="text-[11px] font-bold [writing-mode:vertical-rl] tracking-wide">
+              วอลุ่มหุ้น
+            </span>
           </button>
         </div>
+      )}
 
-        {/* Mode Switcher inside Drawer */}
-        <div className="grid grid-cols-3 gap-1 p-1 bg-[#FFF0F5] border border-[#F2DAE3] rounded-xl">
-          {TAB_OPTIONS.map(({ id, label, Icon }) => {
-            const active = activeTab === id;
-            return (
-              <button
-                key={id}
-                type="button"
-                onClick={() => onChangeTab(id)}
-                className={`inline-flex items-center justify-center gap-1.5 px-2 py-2 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
-                  active
-                    ? 'bg-[#B53866] text-white shadow-sm'
-                    : 'text-[#6F4C5B] hover:text-[#B53866]'
-                }`}
-              >
-                <Icon className="w-3.5 h-3.5 shrink-0" />
-                <span className="truncate">{label}</span>
-              </button>
-            );
-          })}
+      <aside
+        id="market-section"
+        aria-label="แผงเลือกหุ้นและวอลุ่ม Top 50"
+        aria-hidden={!isOpen || isCollapsed}
+        style={{ width: `${drawerWidth}px` }}
+        className={`fixed inset-y-0 right-0 z-40 max-w-[95vw] bg-[#FFFDFB] border-l ${
+          isResizing ? 'border-[#B53866] select-none transition-none' : 'border-[#ECCAD7] transition-all duration-200 ease-out'
+        } shadow-[-16px_0_40px_-14px_rgba(181,56,102,0.22)] flex flex-col ${
+          isOpen && !isCollapsed ? 'translate-x-0 pointer-events-auto' : 'translate-x-full pointer-events-none'
+        }`}
+      >
+        {/* Left-Edge Drag Handle for Sideways Resizing */}
+        <div
+          role="separator"
+          aria-orientation="vertical"
+          aria-label="ลากเพื่อย่อหรือขยายความกว้างแถบวอลุ่ม"
+          title="ลากซ้าย-ขวาเพื่อปรับขนาดความกว้าง"
+          onPointerDown={handleStartResize}
+          className="group absolute -left-2.5 inset-y-0 w-5 z-50 cursor-ew-resize touch-none flex items-center justify-center"
+        >
+          <div
+            className={`w-4 h-12 rounded-full border shadow-sm flex items-center justify-center transition-colors ${
+              isResizing
+                ? 'bg-[#B53866] border-[#B53866] text-white'
+                : 'bg-white border-[#ECCAD7] text-[#B53866] group-hover:bg-[#FFF0F5] group-hover:border-[#B53866]'
+            }`}
+          >
+            <GripVertical className="w-3 h-3" />
+          </div>
         </div>
-      </div>
 
-      {/* Drawer Scrollable Content */}
-      <div className="flex-1 overflow-y-auto p-5 flex flex-col gap-4">
-        {/* Tab 1: Custom Search */}
-        {activeTab === 'search' && (
-          <div className="space-y-5">
-            <form onSubmit={handleSearchSubmit} className="flex flex-col sm:flex-row gap-2.5">
-              <div className="relative flex-1">
-                <Search className="w-4 h-4 text-[#9B7282] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+        {/* Drawer Top Header */}
+        <div
+          className={`${
+            isNarrow ? 'px-3 py-2.5 space-y-2' : 'px-4 sm:px-5 py-3.5 space-y-3'
+          } border-b border-[#F4DCE5] bg-[#FFF8FA] shrink-0`}
+        >
+          <div className="flex items-center justify-between gap-2">
+            <div className="min-w-0">
+              <h2 className={`${isNarrow ? 'text-xs' : 'text-sm sm:text-base'} font-bold text-[#36222B] truncate`}>
+                {isNarrow ? 'วอลุ่มตลาด' : 'เลือกหุ้นและวอลุ่มตลาด'}
+              </h2>
+              {!isNarrow && (
+                <p className="text-[11px] text-[#7A5967] truncate">
+                  ลากขอบซ้ายหรือกดปุ่มเพื่อย่อข้างดูคู่กับกราฟได้ค่ะ
+                </p>
+              )}
+            </div>
+
+            <div className="flex items-center gap-1 shrink-0">
+              <button
+                type="button"
+                onClick={handleToggleCompactWidth}
+                aria-label={isNarrow ? 'ขยายความกว้างแถบวอลุ่ม' : 'ย่อความกว้างแถบวอลุ่ม'}
+                title={isNarrow ? 'ขยายแถบวอลุ่มให้กว้างขึ้น' : 'ย่อแถบวอลุ่มให้แคบลง'}
+                className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg text-[11px] font-semibold bg-white border border-[#ECCAD7] text-[#6F4C5B] hover:border-[#B53866] hover:text-[#B53866] transition-colors cursor-pointer"
+              >
+                {isNarrow ? (
+                  <>
+                    <ChevronsLeft className="w-3.5 h-3.5" />
+                    <span>ขยาย</span>
+                  </>
+                ) : (
+                  <>
+                    <ChevronsRight className="w-3.5 h-3.5" />
+                    <span>ย่อข้าง</span>
+                  </>
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setIsCollapsed(true)}
+                aria-label="พับเก็บแถบวอลุ่มไว้ขอบขวา"
+                title="พับเก็บแถบวอลุ่มไว้ขอบขวา"
+                className="inline-flex items-center justify-center p-1.5 rounded-lg bg-white border border-[#ECCAD7] text-[#6F4C5B] hover:border-[#B53866] hover:text-[#B53866] transition-colors cursor-pointer"
+              >
+                <PanelRightClose className="w-3.5 h-3.5" />
+              </button>
+
+              <button
+                type="button"
+                onClick={onClose}
+                aria-label="ปิดแผงเลือกหุ้น"
+                title="ปิดแผงเลือกหุ้น"
+                className="inline-flex items-center justify-center p-1.5 rounded-lg bg-white border border-[#ECCAD7] text-[#6F4C5B] hover:border-[#B53866] hover:text-[#B53866] transition-colors cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+
+          {/* Mode Switcher inside Drawer */}
+          <div className="grid grid-cols-3 gap-1 p-1 bg-[#FFF0F5] border border-[#F2DAE3] rounded-xl">
+            {TAB_OPTIONS.map(({ id, label, shortLabel, Icon }) => {
+              const active = activeTab === id;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => onChangeTab(id)}
+                  className={`inline-flex items-center justify-center gap-1 ${
+                    isNarrow ? 'px-1.5 py-1.5 text-[11px]' : 'px-2 py-1.5 text-xs'
+                  } rounded-lg font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                    active
+                      ? 'bg-[#B53866] text-white shadow-sm'
+                      : 'text-[#6F4C5B] hover:text-[#B53866]'
+                  }`}
+                >
+                  <Icon className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />
+                  <span className="truncate">{isNarrow ? shortLabel : label}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Drawer Scrollable Content */}
+        <div className={`flex-1 overflow-y-auto ${isNarrow ? 'p-2.5 gap-2.5' : 'p-4 gap-3.5'} flex flex-col`}>
+          {/* Tab 1: Custom Search */}
+          {activeTab === 'search' && (
+            <div className="space-y-4">
+              <form
+                onSubmit={handleSearchSubmit}
+                className={`flex ${isNarrow ? 'flex-col' : 'flex-col sm:flex-row'} gap-2`}
+              >
+                <div className="relative flex-1">
+                  <Search className="w-4 h-4 text-[#9B7282] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    ref={searchInputRef}
+                    type="text"
+                    value={searchInput}
+                    onChange={(e) => setSearchInput(e.target.value)}
+                    placeholder={isNarrow ? 'เช่น NVDA, PLTR' : 'พิมพ์ชื่อย่อ เช่น NVDA, PLTR, ONDS, BDMS.BK'}
+                    aria-label="ค้นหาชื่อย่อหุ้น"
+                    className="w-full h-10 pl-9 pr-3 rounded-xl bg-white border border-[#ECCAD7] text-xs sm:text-sm text-[#36222B] placeholder:text-[#A47D8C] focus:outline-none focus:border-[#B53866] focus:ring-2 focus:ring-[#B53866]/15 uppercase"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  disabled={loadingTicker}
+                  className="h-10 px-4 rounded-xl bg-[#B53866] hover:bg-[#9E2E58] disabled:opacity-60 text-white text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  {loadingTicker ? 'กำลังโหลด...' : 'ค้นหา'}
+                </button>
+              </form>
+
+              <div className="space-y-2">
+                <div className="text-xs font-semibold text-[#8C6474]">หุ้นแนะนำกดดูไว:</div>
+                <div className="flex flex-wrap gap-1.5">
+                  {QUICK_PICKS.map((t) => {
+                    const active = selectedTicker === t;
+                    return (
+                      <button
+                        key={t}
+                        type="button"
+                        onClick={() => onSelectTicker(t)}
+                        className={`px-2.5 py-1.5 rounded-lg text-xs font-mono font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                          active
+                            ? 'bg-[#B53866] text-white'
+                            : 'bg-[#FFF2F6] text-[#6F4C5B] border border-[#F0D5DF] hover:border-[#B53866] hover:text-[#B53866]'
+                        }`}
+                      >
+                        {t}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Tab 2 & 3: Top 50 Volume Tables */}
+          {(activeTab === 'global' || activeTab === 'us') && (
+            <div className="flex-1 flex flex-col min-h-0 space-y-2.5">
+              {!isNarrow && (
+                <div className="flex items-center gap-2 text-xs text-[#6F4C5B]">
+                  <TrendingUp className="w-4 h-4 text-[#B53866] shrink-0" />
+                  <span className="truncate">
+                    {activeTab === 'global'
+                      ? 'อันดับ 1–50 หุ้นที่มีปริมาณซื้อขายสูงสุดทั่วโลก'
+                      : 'อันดับ 1–50 หุ้นที่มีปริมาณซื้อขายสูงสุดในตลาดสหรัฐฯ'}
+                  </span>
+                </div>
+              )}
+
+              <div className="relative">
+                <Search className="w-3.5 h-3.5 text-[#9B7282] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
-                  ref={searchInputRef}
                   type="text"
-                  value={searchInput}
-                  onChange={(e) => setSearchInput(e.target.value)}
-                  placeholder="พิมพ์ชื่อย่อ เช่น NVDA, PLTR, ONDS, BDMS.BK"
-                  aria-label="ค้นหาชื่อย่อหุ้น"
-                  className="w-full h-11 pl-10 pr-4 rounded-xl bg-white border border-[#ECCAD7] text-sm text-[#36222B] placeholder:text-[#A47D8C] focus:outline-none focus:border-[#B53866] focus:ring-2 focus:ring-[#B53866]/15 uppercase"
+                  value={listFilter}
+                  onChange={(e) => setListFilter(e.target.value)}
+                  placeholder={isNarrow ? 'กรองหุ้น...' : 'กรองชื่อหุ้นในตาราง...'}
+                  className="w-full h-8 pl-8 pr-2.5 rounded-lg bg-white border border-[#ECCAD7] text-xs text-[#36222B] placeholder:text-[#A47D8C] focus:outline-none focus:border-[#B53866]"
                 />
               </div>
-              <button
-                type="submit"
-                disabled={loadingTicker}
-                className="h-11 px-5 rounded-xl bg-[#B53866] hover:bg-[#9E2E58] disabled:opacity-60 text-white text-sm font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                {loadingTicker ? 'กำลังโหลด...' : 'ค้นหา'}
-              </button>
-            </form>
 
-            <div className="space-y-2.5">
-              <div className="text-xs font-semibold text-[#8C6474]">หุ้นแนะนำกดดูไว:</div>
-              <div className="flex flex-wrap gap-2">
-                {QUICK_PICKS.map((t) => {
-                  const active = selectedTicker === t;
-                  return (
-                    <button
-                      key={t}
-                      type="button"
-                      onClick={() => onSelectTicker(t)}
-                      className={`px-3 py-1.5 rounded-lg text-xs font-mono font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                        active
-                          ? 'bg-[#B53866] text-white'
-                          : 'bg-[#FFF2F6] text-[#6F4C5B] border border-[#F0D5DF] hover:border-[#B53866] hover:text-[#B53866]'
-                      }`}
-                    >
-                      {t}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* Tab 2 & 3: Top 50 Volume Tables */}
-        {(activeTab === 'global' || activeTab === 'us') && (
-          <div className="flex-1 flex flex-col min-h-0 space-y-3">
-            <div className="flex items-center gap-2 text-xs text-[#6F4C5B]">
-              <TrendingUp className="w-4 h-4 text-[#B53866] shrink-0" />
-              <span>
-                {activeTab === 'global'
-                  ? 'อันดับ 1–50 หุ้นที่มีปริมาณซื้อขายสูงสุดทั่วโลก'
-                  : 'อันดับ 1–50 หุ้นที่มีปริมาณซื้อขายสูงสุดในตลาดสหรัฐฯ'}
-              </span>
-            </div>
-
-            <div className="relative">
-              <Search className="w-3.5 h-3.5 text-[#9B7282] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-              <input
-                type="text"
-                value={listFilter}
-                onChange={(e) => setListFilter(e.target.value)}
-                placeholder="กรองชื่อหุ้นในตาราง..."
-                className="w-full h-9 pl-8 pr-3 rounded-lg bg-white border border-[#ECCAD7] text-xs text-[#36222B] placeholder:text-[#A47D8C] focus:outline-none focus:border-[#B53866]"
-              />
-            </div>
-
-            <div className="flex-1 min-h-0 border border-[#F3DCE4] rounded-xl overflow-hidden bg-white">
-              <div className="h-full overflow-y-auto">
-                <table className="w-full text-left border-collapse">
-                  <thead className="sticky top-0 z-10 bg-[#FFF2F6] border-b border-[#F3DCE4] text-[11px] font-semibold text-[#6F4C5B]">
-                    <tr>
-                      <th className="py-2.5 px-2.5 w-9 text-center">#</th>
-                      <th className="py-2.5 px-2.5">หุ้น / บริษัท</th>
-                      <th className="py-2.5 px-2.5 text-right">ล่าสุด</th>
-                      <th className="py-2.5 px-2.5 text-right">เปลี่ยน</th>
-                      <th className="py-2.5 px-2.5 text-right">วอลุ่ม</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[#F7E8EE] text-xs sm:text-sm">
-                    {filteredList.map((stock) => {
-                      const isSelected = stock.ticker === selectedTicker;
-                      const isUp = stock.changePct >= 0;
-                      return (
-                        <tr
-                          key={stock.ticker}
-                          onClick={() => onSelectTicker(stock.ticker)}
-                          className={`cursor-pointer transition-colors ${
-                            isSelected ? 'bg-[#FCE8F0]' : 'hover:bg-[#FFF7FA]'
-                          }`}
-                        >
-                          <td className="py-2.5 px-2.5 text-center font-mono text-xs text-[#8C6474] tabular-nums">
-                            {stock.rank}
-                          </td>
-                          <td className="py-2.5 px-2.5">
-                            <div className="font-mono font-bold text-[#36222B] leading-tight">
-                              {stock.ticker}
-                            </div>
-                            <div className="text-[11px] text-[#7A5967] truncate max-w-[155px] sm:max-w-[180px]">
-                              {stock.name}
-                            </div>
-                          </td>
-                          <td className="py-2.5 px-2.5 text-right font-mono font-semibold text-[#36222B] tabular-nums text-xs">
-                            {formatPrice(stock.currentPrice, stock.currency)}
-                          </td>
-                          <td
-                            className={`py-2.5 px-2.5 text-right font-mono text-xs font-semibold tabular-nums ${
-                              isUp ? 'text-[#15803D]' : 'text-[#BE123C]'
-                            }`}
-                          >
-                            {isUp ? '+' : ''}
-                            {stock.changePct.toFixed(2)}%
-                          </td>
-                          <td className="py-2.5 px-2.5 text-right font-mono text-xs text-[#6F4C5B] tabular-nums">
-                            {formatVolume(stock.latestVolume)}
-                          </td>
+              <div className="flex-1 min-h-0 border border-[#F3DCE4] rounded-xl overflow-hidden bg-white">
+                <div className="h-full overflow-y-auto">
+                  {isNarrow ? (
+                    <table className="w-full text-left border-collapse">
+                      <thead className="sticky top-0 z-10 bg-[#FFF2F6] border-b border-[#F3DCE4] text-[10px] font-semibold text-[#6F4C5B]">
+                        <tr>
+                          <th className="py-2 pl-2 pr-1">หุ้น</th>
+                          <th className="py-2 px-1 text-right">ราคา</th>
+                          <th className="py-2 pl-1 pr-2 text-right">วอลุ่ม</th>
                         </tr>
-                      );
-                    })}
-                    {filteredList.length === 0 && (
-                      <tr>
-                        <td colSpan={5} className="py-8 text-center text-xs text-[#8C6474]">
-                          ไม่พบหุ้นที่ตรงกับคำค้นหา "{listFilter}"
-                        </td>
-                      </tr>
-                    )}
-                  </tbody>
-                </table>
+                      </thead>
+                      <tbody className="divide-y divide-[#F7E8EE] text-[11px]">
+                        {filteredList.map((stock) => {
+                          const isSelected = stock.ticker === selectedTicker;
+                          const isUp = stock.changePct >= 0;
+                          return (
+                            <tr
+                              key={stock.ticker}
+                              onClick={() => onSelectTicker(stock.ticker)}
+                              className={`cursor-pointer transition-colors ${
+                                isSelected ? 'bg-[#FCE8F0]' : 'hover:bg-[#FFF7FA]'
+                              }`}
+                            >
+                              <td className="py-2 pl-2 pr-1">
+                                <div className="flex items-center gap-1">
+                                  <span className="font-mono text-[10px] text-[#9B7282] tabular-nums w-4 shrink-0">
+                                    {stock.rank}
+                                  </span>
+                                  <span className="font-mono font-bold text-[#36222B] leading-tight">
+                                    {stock.ticker}
+                                  </span>
+                                </div>
+                              </td>
+                              <td className="py-2 px-1 text-right font-mono tabular-nums leading-tight">
+                                <div className="font-semibold text-[#36222B]">
+                                  {formatPrice(stock.currentPrice, stock.currency)}
+                                </div>
+                                <div
+                                  className={`text-[10px] font-semibold ${
+                                    isUp ? 'text-[#15803D]' : 'text-[#BE123C]'
+                                  }`}
+                                >
+                                  {isUp ? '+' : ''}
+                                  {stock.changePct.toFixed(1)}%
+                                </div>
+                              </td>
+                              <td className="py-2 pl-1 pr-2 text-right font-mono text-[11px] text-[#6F4C5B] tabular-nums">
+                                {formatVolume(stock.latestVolume)}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                        {filteredList.length === 0 && (
+                          <tr>
+                            <td colSpan={3} className="py-6 text-center text-xs text-[#8C6474]">
+                              ไม่พบ "{listFilter}"
+                            </td>
+                          </tr>
+                        )}
+                      </tbody>
+                    </table>
+                  ) : (
+                    <table className="w-full text-left border-collapse">
+                      <thead className="sticky top-0 z-10 bg-[#FFF2F6] border-b border-[#F3DCE4] text-[11px] font-semibold text-[#6F4C5B]">
+                        <tr>
+                          <th className="py-2.5 px-2 w-8 text-center">#</th>
+                          <th className="py-2.5 px-2">หุ้น / บริษัท</th>
+                          <th className="py-2.5 px-2 text-right">ล่าสุด</th>
+                          <th className="py-2.5 px-2 text-right">เปลี่ยน</th>
+                          <th className="py-2.5 px-2 text-right">วอลุ่ม</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-[#F7E8EE] text-xs">
+                        {filteredList.map((stock) => {
+                          const isSelected = stock.ticker === selectedTicker;
+                          const isUp = stock.changePct >= 0;
+                          return (
+                            <tr
+                              key={stock.ticker}
+                              onClick={() => onSelectTicker(stock.ticker)}
+                              className={`cursor-pointer transition-colors ${
+                                isSelected ? 'bg-[#FCE8F0]' : 'hover:bg-[#FFF7FA]'
+                              }`}
+                            >
+                              <td className="py-2 px-2 text-center font-mono text-xs text-[#8C6474] tabular-nums">
+                                {stock.rank}
+                              </td>
+                              <td className="py-2 px-2">
+                                <div className="font-mono font-bold text-[#36222B] leading-tight">
+                                  {stock.ticker}
+                                </div>
+                                <div className="text-[11px] text-[#7A5967] truncate max-w-[130px] sm:max-w-[165px]">
+                                  {stock.name}
+                                </div>
+                              </td>
+                              <td className="py-2 px-2 text-right font-mono font-semibold text-[#36222B] tabular-nums text-xs">
+                                {formatPrice(stock.currentPrice, stock.currency)}
+                              </td>
+                              <td
+                                className={`py-2 px-2 text-right font-mono text-xs font-semibold tabular-nums ${
+                                  isUp ? 'text-[#15803D]' : 'text-[#BE123C]'
+                                }`}
+                              >
+                                {isUp ? '+' : ''}
+                                {stock.changePct.toFixed(2)}%
+                              </td>
+                              <td className="py-2 px-2 text-right font-mono text-xs text-[#6F4C5B] tabular-nums">
+                                {formatVolume(stock.latestVolume)}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                        {filteredList.length === 0 && (
+                          <tr>
+                            <td colSpan={5} className="py-8 text-center text-xs text-[#8C6474]">
+                              ไม่พบหุ้นที่ตรงกับคำค้นหา "{listFilter}"
+                            </td>
+                          </tr>
+                        )}
+                      </tbody>
+                    </table>
+                  )}
+                </div>
               </div>
             </div>
-          </div>
-        )}
-      </div>
-    </aside>
+          )}
+        </div>
+      </aside>
+    </>
   );
 };

@@ -718,7 +718,7 @@ export default function App() {
           selectedTicker={stockData.ticker}
           onSelectTicker={(ticker) => {
             loadTicker(ticker);
-            if (typeof window !== 'undefined' && window.innerWidth < 768) {
+            if (typeof window !== 'undefined' && window.innerWidth < 520) {
               setMarketDrawerOpen(false);
             }
           }}

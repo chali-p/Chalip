@@ -185,21 +185,6 @@ export const LineAlertsPanel: React.FC<LineAlertsPanelProps> = ({
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   <button
                     type="button"
-                    onClick={() => setMode('drop_from_high')}
-                    className={`p-3 rounded-xl border text-left transition-colors cursor-pointer ${
-                      mode === 'drop_from_high'
-                        ? 'bg-[#FFF0F5] border-[#B53866] text-[#36222B]'
-                        : 'bg-[#FFFBFD] border-[#F0D5DF] text-[#6F4C5B] hover:border-[#D697AE]'
-                    }`}
-                  >
-                    <div className="text-xs font-bold text-[#B53866]">ลดลงจากจุดสูงสุด</div>
-                    <div className="text-xs text-[#6F4C5B] mt-0.5">
-                      Drop from High ({formatPrice(periodHigh, stock.currency)})
-                    </div>
-                  </button>
-
-                  <button
-                    type="button"
                     onClick={() => setMode('near_low')}
                     className={`p-3 rounded-xl border text-left transition-colors cursor-pointer ${
                       mode === 'near_low'
@@ -210,6 +195,21 @@ export const LineAlertsPanel: React.FC<LineAlertsPanelProps> = ({
                     <div className="text-xs font-bold text-[#B53866]">เข้าใกล้จุดต่ำสุด</div>
                     <div className="text-xs text-[#6F4C5B] mt-0.5">
                       Near Low ({formatPrice(periodLow, stock.currency)})
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setMode('drop_from_high')}
+                    className={`p-3 rounded-xl border text-left transition-colors cursor-pointer ${
+                      mode === 'drop_from_high'
+                        ? 'bg-[#FFF0F5] border-[#B53866] text-[#36222B]'
+                        : 'bg-[#FFFBFD] border-[#F0D5DF] text-[#6F4C5B] hover:border-[#D697AE]'
+                    }`}
+                  >
+                    <div className="text-xs font-bold text-[#B53866]">ลดลงจากจุดสูงสุด</div>
+                    <div className="text-xs text-[#6F4C5B] mt-0.5">
+                      Drop from High ({formatPrice(periodHigh, stock.currency)})
                     </div>
                   </button>
                 </div>
