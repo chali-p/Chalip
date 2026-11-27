@@ -15,6 +15,18 @@ import { formatPrice, formatVolume } from '../utils/stockCalculations';
 
 export type MarketTab = 'search' | 'global' | 'us';
 
+export const MIN_DRAWER_WIDTH = 220;
+export const COMPACT_DRAWER_WIDTH = 250;
+export const DEFAULT_DRAWER_WIDTH = 380;
+export const MAX_DRAWER_WIDTH = 560;
+
+export function getInitialDrawerWidth(): number {
+  if (typeof window === 'undefined') return DEFAULT_DRAWER_WIDTH;
+  if (window.innerWidth < 560) return Math.min(320, Math.max(MIN_DRAWER_WIDTH, window.innerWidth - 24));
+  if (window.innerWidth < 1024) return Math.min(280, Math.max(MIN_DRAWER_WIDTH, Math.floor(window.innerWidth * 0.36)));
+  return DEFAULT_DRAWER_WIDTH;
+}
+
 interface MarketSelectorProps {
   isOpen: boolean;
   onClose: () => void;
@@ -25,6 +37,12 @@ interface MarketSelectorProps {
   globalTop50: StockMeta[];
   usTop50: StockMeta[];
   loadingTicker: boolean;
+  drawerWidth: number;
+  onChangeDrawerWidth: (width: number) => void;
+  isCollapsed: boolean;
+  onChangeCollapsed: (collapsed: boolean) => void;
+  isResizing: boolean;
+  onChangeResizing: (resizing: boolean) => void;
 }
 
 const QUICK_PICKS = ['NVDA', 'PLTR', 'ONDS', 'TSLA', 'AAPL', 'BDMS.BK', 'DELTA.BK', 'PTT.BK'];
@@ -40,18 +58,6 @@ const TAB_OPTIONS: Array<{
   { id: 'us', label: 'Top 50 สหรัฐฯ', shortLabel: 'สหรัฐฯ', Icon: Flag },
 ];
 
-const MIN_WIDTH = 220;
-const COMPACT_WIDTH = 256;
-const DEFAULT_WIDTH = 440;
-const MAX_WIDTH = 580;
-
-function getInitialWidth(): number {
-  if (typeof window === 'undefined') return DEFAULT_WIDTH;
-  if (window.innerWidth < 640) return Math.min(310, Math.max(MIN_WIDTH, window.innerWidth - 28));
-  if (window.innerWidth < 1024) return Math.min(380, Math.floor(window.innerWidth * 0.5));
-  return DEFAULT_WIDTH;
-}
-
 export const MarketSelector: React.FC<MarketSelectorProps> = ({
   isOpen,
   onClose,
@@ -62,36 +68,27 @@ export const MarketSelector: React.FC<MarketSelectorProps> = ({
   globalTop50,
   usTop50,
   loadingTicker,
+  drawerWidth,
+  onChangeDrawerWidth,
+  isCollapsed,
+  onChangeCollapsed,
+  isResizing,
+  onChangeResizing,
 }) => {
   const [searchInput, setSearchInput] = useState('');
   const [listFilter, setListFilter] = useState('');
-  const [drawerWidth, setDrawerWidth] = useState<number>(getInitialWidth);
-  const [isCollapsed, setIsCollapsed] = useState<boolean>(false);
-  const [isResizing, setIsResizing] = useState<boolean>(false);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const dragStartRef = useRef<{ startX: number; startWidth: number } | null>(null);
 
   const clampWidth = useCallback((w: number) => {
     const viewportMax =
-      typeof window !== 'undefined' ? Math.min(MAX_WIDTH, Math.max(MIN_WIDTH, window.innerWidth - 16)) : MAX_WIDTH;
-    return Math.round(Math.min(viewportMax, Math.max(MIN_WIDTH, w)));
+      typeof window !== 'undefined'
+        ? window.innerWidth >= 560
+          ? Math.min(MAX_DRAWER_WIDTH, Math.max(MIN_DRAWER_WIDTH, window.innerWidth - 360))
+          : Math.min(MAX_DRAWER_WIDTH, Math.max(MIN_DRAWER_WIDTH, window.innerWidth - 16))
+        : MAX_DRAWER_WIDTH;
+    return Math.round(Math.min(viewportMax, Math.max(MIN_DRAWER_WIDTH, w)));
   }, []);
-
-  // Re-expand automatically if reopened or tab switched while collapsed
-  useEffect(() => {
-    if (isOpen) {
-      setIsCollapsed(false);
-    }
-  }, [isOpen, activeTab]);
-
-  // Keep width inside viewport when rotating phone or resizing browser
-  useEffect(() => {
-    const handleResize = () => {
-      setDrawerWidth((prev) => clampWidth(prev));
-    };
-    window.addEventListener('resize', handleResize);
-    return () => window.removeEventListener('resize', handleResize);
-  }, [clampWidth]);
 
   // Pointer drag-to-resize on the left border (works with mouse & touch)
   useEffect(() => {
@@ -101,11 +98,11 @@ export const MarketSelector: React.FC<MarketSelectorProps> = ({
       const start = dragStartRef.current;
       if (!start) return;
       const delta = start.startX - e.clientX;
-      setDrawerWidth(clampWidth(start.startWidth + delta));
+      onChangeDrawerWidth(clampWidth(start.startWidth + delta));
     };
 
     const handlePointerUp = () => {
-      setIsResizing(false);
+      onChangeResizing(false);
       dragStartRef.current = null;
     };
 
@@ -117,7 +114,7 @@ export const MarketSelector: React.FC<MarketSelectorProps> = ({
       window.removeEventListener('pointerup', handlePointerUp);
       window.removeEventListener('pointercancel', handlePointerUp);
     };
-  }, [isResizing, clampWidth]);
+  }, [isResizing, clampWidth, onChangeDrawerWidth, onChangeResizing]);
 
   useEffect(() => {
     if (isOpen && !isCollapsed && activeTab === 'search') {
@@ -140,16 +137,16 @@ export const MarketSelector: React.FC<MarketSelectorProps> = ({
   const handleStartResize = (e: React.PointerEvent<HTMLDivElement>) => {
     e.preventDefault();
     dragStartRef.current = { startX: e.clientX, startWidth: drawerWidth };
-    setIsResizing(true);
+    onChangeResizing(true);
   };
 
   const isNarrow = drawerWidth <= 325;
 
   const handleToggleCompactWidth = () => {
     if (isNarrow) {
-      setDrawerWidth(clampWidth(DEFAULT_WIDTH));
+      onChangeDrawerWidth(clampWidth(DEFAULT_DRAWER_WIDTH));
     } else {
-      setDrawerWidth(clampWidth(COMPACT_WIDTH));
+      onChangeDrawerWidth(clampWidth(COMPACT_DRAWER_WIDTH));
     }
   };
 
@@ -180,7 +177,7 @@ export const MarketSelector: React.FC<MarketSelectorProps> = ({
         <div className="fixed right-0 top-1/2 -translate-y-1/2 z-40 flex flex-col items-end">
           <button
             type="button"
-            onClick={() => setIsCollapsed(false)}
+            onClick={() => onChangeCollapsed(false)}
             aria-label="กางแถบวอลุ่มหุ้นออก"
             title="แตะเพื่อกางแถบวอลุ่มหุ้นออก"
             className="flex flex-col items-center gap-1.5 py-3.5 px-2 rounded-l-2xl bg-[#B53866] hover:bg-[#9E2E58] text-white shadow-[-6px_4px_20px_-4px_rgba(181,56,102,0.4)] border border-r-0 border-[#F2DAE3] transition-transform cursor-pointer"
@@ -199,7 +196,9 @@ export const MarketSelector: React.FC<MarketSelectorProps> = ({
         aria-hidden={!isOpen || isCollapsed}
         style={{ width: `${drawerWidth}px` }}
         className={`fixed inset-y-0 right-0 z-40 max-w-[95vw] bg-[#FFFDFB] border-l ${
-          isResizing ? 'border-[#B53866] select-none transition-none' : 'border-[#ECCAD7] transition-all duration-200 ease-out'
+          isResizing
+            ? 'border-[#B53866] select-none transition-none'
+            : 'border-[#ECCAD7] transition-all duration-200 ease-out'
         } shadow-[-16px_0_40px_-14px_rgba(181,56,102,0.22)] flex flex-col ${
           isOpen && !isCollapsed ? 'translate-x-0 pointer-events-auto' : 'translate-x-full pointer-events-none'
         }`}
@@ -209,7 +208,7 @@ export const MarketSelector: React.FC<MarketSelectorProps> = ({
           role="separator"
           aria-orientation="vertical"
           aria-label="ลากเพื่อย่อหรือขยายความกว้างแถบวอลุ่ม"
-          title="ลากซ้าย-ขวาเพื่อปรับขนาดความกว้าง"
+          title="ลากซ้าย-ขวาเพื่อปรับขนาดความกว้าง (กราฟจะขยับตามอัตโนมัติ)"
           onPointerDown={handleStartResize}
           className="group absolute -left-2.5 inset-y-0 w-5 z-50 cursor-ew-resize touch-none flex items-center justify-center"
         >
@@ -237,7 +236,7 @@ export const MarketSelector: React.FC<MarketSelectorProps> = ({
               </h2>
               {!isNarrow && (
                 <p className="text-[11px] text-[#7A5967] truncate">
-                  ลากขอบซ้ายหรือกดปุ่มเพื่อย่อข้างดูคู่กับกราฟได้ค่ะ
+                  กราฟด้านซ้ายขยับปรับขนาดตามอัตโนมัติค่ะ
                 </p>
               )}
             </div>
@@ -265,7 +264,7 @@ export const MarketSelector: React.FC<MarketSelectorProps> = ({
 
               <button
                 type="button"
-                onClick={() => setIsCollapsed(true)}
+                onClick={() => onChangeCollapsed(true)}
                 aria-label="พับเก็บแถบวอลุ่มไว้ขอบขวา"
                 title="พับเก็บแถบวอลุ่มไว้ขอบขวา"
                 className="inline-flex items-center justify-center p-1.5 rounded-lg bg-white border border-[#ECCAD7] text-[#6F4C5B] hover:border-[#B53866] hover:text-[#B53866] transition-colors cursor-pointer"
@@ -481,7 +480,7 @@ export const MarketSelector: React.FC<MarketSelectorProps> = ({
                                 <div className="font-mono font-bold text-[#36222B] leading-tight">
                                   {stock.ticker}
                                 </div>
-                                <div className="text-[11px] text-[#7A5967] truncate max-w-[130px] sm:max-w-[165px]">
+                                <div className="text-[11px] text-[#7A5967] truncate max-w-[115px] sm:max-w-[140px]">
                                   {stock.name}
                                 </div>
                               </td>

@@ -11,7 +11,8 @@ const __dirname = path.dirname(__filename);
 const PORT = Number(process.env.PORT || 3000);
 const IS_PROD = process.env.NODE_ENV === 'production';
 const DATA_FILE = path.join(__dirname, '.chalip-data.json');
-const SESSION_SECRET = process.env.SESSION_SECRET || crypto.randomBytes(32).toString('hex');
+const ADMIN_COOKIE_NAME = 'chalip_admin_session';
+const ADMIN_SESSION_TTL_MS = 1000 * 60 * 60 * 24 * 7;
 
 interface AlertRule {
   id: string;
@@ -23,6 +24,8 @@ interface AlertRule {
   referencePrice: number;
   targetPrice: number;
   currentPrice?: number;
+  currentPe?: number | null;
+  targetPe?: number | null;
   timeframeLabel: string;
   active: boolean;
   note?: string;
@@ -62,6 +65,7 @@ interface GuestbookNote {
 interface StoredConfig {
   passcodeSalt: string;
   passcodeHash: string;
+  sessionSecret: string;
   dailyQrSeed: string;
   dailyQrNonce: number;
   lastDailyCodeNotifiedDate: string;
@@ -95,28 +99,49 @@ const DEFAULT_ALERTS: AlertRule[] = [
     currency: 'USD',
     mode: 'drop_from_high',
     percent: 10,
-    referencePrice: 152.8,
-    targetPrice: 137.52,
-    currentPrice: 146.2,
+    referencePrice: 243.37,
+    targetPrice: 135.0,
+    currentPrice: 149.3,
+    currentPe: 16.04,
+    targetPe: 25,
     timeframeLabel: '1Y',
     active: true,
-    note: 'รอย่อตัวเข้าโซนสะสมรอบใหม่',
+    note: 'P/E ลดลงต่ำกว่าเป้า 25 แล้ว รอจังหวะสะสม',
     createdAt: '2026-11-20T09:00:00.000Z',
   },
   {
     id: 'sample-pltr-15',
     ticker: 'PLTR',
-    companyName: 'Palantir Technologies',
+    companyName: 'Palantir Technologies Inc.',
     currency: 'USD',
     mode: 'near_low',
     percent: 15,
-    referencePrice: 36.4,
-    targetPrice: 41.86,
-    currentPrice: 66.4,
+    referencePrice: 106.38,
+    targetPrice: 122.34,
+    currentPrice: 163.59,
+    currentPe: 115.2,
+    targetPe: 40,
     timeframeLabel: '1Y',
     active: true,
-    note: 'เฝ้าดูแนวรับระยะกลาง',
+    note: 'รอ P/E ย่อลงใกล้โซนเป้าหมาย',
     createdAt: '2026-11-22T10:30:00.000Z',
+  },
+  {
+    id: 'sample-bdms-th',
+    ticker: 'BDMS.BK',
+    companyName: 'Bangkok Dusit Medical Services PCL',
+    currency: 'THB',
+    mode: 'drop_from_high',
+    percent: 10,
+    referencePrice: 24.5,
+    targetPrice: 19.5,
+    currentPrice: 20.6,
+    currentPe: 21.24,
+    targetPe: 18,
+    timeframeLabel: '1Y',
+    active: true,
+    note: 'หุ้นโรงพยาบาลไทย (BKK:BDMS)',
+    createdAt: '2026-11-24T08:00:00.000Z',
   },
 ];
 
@@ -154,6 +179,10 @@ function loadConfig(): StoredConfig {
         const config: StoredConfig = {
           passcodeSalt: typeof parsed.passcodeSalt === 'string' ? parsed.passcodeSalt : '',
           passcodeHash: typeof parsed.passcodeHash === 'string' ? parsed.passcodeHash : '',
+          sessionSecret:
+            typeof parsed.sessionSecret === 'string' && parsed.sessionSecret.length >= 32
+              ? parsed.sessionSecret
+              : crypto.randomBytes(32).toString('hex'),
           dailyQrSeed:
             typeof parsed.dailyQrSeed === 'string' && parsed.dailyQrSeed.length >= 32
               ? parsed.dailyQrSeed
@@ -171,7 +200,7 @@ function loadConfig(): StoredConfig {
           notificationHistory: Array.isArray(parsed.notificationHistory) ? parsed.notificationHistory : [],
           recentNotes: Array.isArray(parsed.recentNotes) ? parsed.recentNotes : [],
         };
-        if (!parsed.dailyQrSeed) saveConfig(config);
+        if (!parsed.dailyQrSeed || !parsed.sessionSecret) saveConfig(config);
         return config;
       }
     }
@@ -181,6 +210,7 @@ function loadConfig(): StoredConfig {
   const initial: StoredConfig = {
     passcodeSalt: '',
     passcodeHash: '',
+    sessionSecret: crypto.randomBytes(32).toString('hex'),
     dailyQrSeed: crypto.randomBytes(32).toString('hex'),
     dailyQrNonce: 0,
     lastDailyCodeNotifiedDate: '',
@@ -202,6 +232,10 @@ function saveConfig(config: StoredConfig): void {
 }
 
 let appConfig = loadConfig();
+
+function getSessionSecret(): string {
+  return process.env.SESSION_SECRET?.trim() || appConfig.sessionSecret;
+}
 
 function needsPasscodeSetup(): boolean {
   return !process.env.ADMIN_PASSCODE?.trim() && (!appConfig.passcodeSalt || !appConfig.passcodeHash);
@@ -274,10 +308,10 @@ function signAdminToken(): string {
     JSON.stringify({
       role: 'admin',
       iat: Date.now(),
-      exp: Date.now() + 1000 * 60 * 60 * 12,
+      exp: Date.now() + ADMIN_SESSION_TTL_MS,
     })
   ).toString('base64url');
-  const sig = crypto.createHmac('sha256', SESSION_SECRET).update(payload).digest('base64url');
+  const sig = crypto.createHmac('sha256', getSessionSecret()).update(payload).digest('base64url');
   return `${payload}.${sig}`;
 }
 
@@ -285,7 +319,7 @@ function verifyAdminToken(token: string): boolean {
   const parts = token.split('.');
   if (parts.length !== 2) return false;
   const [payload, sig] = parts;
-  const expectedSig = crypto.createHmac('sha256', SESSION_SECRET).update(payload).digest('base64url');
+  const expectedSig = crypto.createHmac('sha256', getSessionSecret()).update(payload).digest('base64url');
   const sigBuf = Buffer.from(sig);
   const expectedBuf = Buffer.from(expectedSig);
   if (sigBuf.length !== expectedBuf.length) return false;
@@ -298,9 +332,67 @@ function verifyAdminToken(token: string): boolean {
   }
 }
 
-function requireAdmin(req: Request, res: Response, next: NextFunction): void {
+function readCookie(req: Request, name: string): string {
+  const raw = req.headers.cookie;
+  if (!raw) return '';
+  for (const part of raw.split(';')) {
+    const eq = part.indexOf('=');
+    if (eq === -1) continue;
+    const k = part.slice(0, eq).trim();
+    if (k === name) {
+      try {
+        return decodeURIComponent(part.slice(eq + 1).trim());
+      } catch {
+        return '';
+      }
+    }
+  }
+  return '';
+}
+
+function extractAdminToken(req: Request): string {
   const auth = req.headers.authorization || '';
-  const token = auth.startsWith('Bearer ') ? auth.slice(7).trim() : '';
+  if (auth.startsWith('Bearer ')) {
+    const bearer = auth.slice(7).trim();
+    if (bearer) return bearer;
+  }
+  return readCookie(req, ADMIN_COOKIE_NAME);
+}
+
+function isHttpsRequest(req: Request): boolean {
+  const proto = req.headers['x-forwarded-proto'];
+  if (typeof proto === 'string' && proto.split(',')[0].trim().toLowerCase() === 'https') return true;
+  return Boolean(req.secure);
+}
+
+function setAdminSessionCookie(req: Request, res: Response, token: string): void {
+  const maxAgeSec = Math.floor(ADMIN_SESSION_TTL_MS / 1000);
+  const attrs = [
+    `${ADMIN_COOKIE_NAME}=${encodeURIComponent(token)}`,
+    'Path=/',
+    'HttpOnly',
+    `Max-Age=${maxAgeSec}`,
+  ];
+  if (isHttpsRequest(req)) {
+    attrs.push('SameSite=None', 'Secure', 'Partitioned');
+  } else {
+    attrs.push('SameSite=Lax');
+  }
+  res.setHeader('Set-Cookie', attrs.join('; '));
+}
+
+function clearAdminSessionCookie(req: Request, res: Response): void {
+  const attrs = [`${ADMIN_COOKIE_NAME}=`, 'Path=/', 'HttpOnly', 'Max-Age=0'];
+  if (isHttpsRequest(req)) {
+    attrs.push('SameSite=None', 'Secure', 'Partitioned');
+  } else {
+    attrs.push('SameSite=Lax');
+  }
+  res.setHeader('Set-Cookie', attrs.join('; '));
+}
+
+function requireAdmin(req: Request, res: Response, next: NextFunction): void {
+  const token = extractAdminToken(req);
   if (!token || !verifyAdminToken(token)) {
     res.status(401).json({ error: 'กรุณาปลดล็อกโหมดเจ้าของแอปก่อนทำรายการนี้ค่ะ' });
     return;
@@ -379,6 +471,479 @@ async function sendToGoogleSheet(payload: Record<string, unknown>): Promise<{ ok
   } catch (err) {
     return { ok: false, reason: err instanceof Error ? err.message : 'Network error' };
   }
+}
+
+interface LiveQuoteSummary {
+  ticker: string;
+  googleSymbol: string;
+  companyName: string;
+  currency: string;
+  currentPrice: number;
+  currentPe: number | null;
+  source: string;
+}
+
+const KNOWN_COMPANY_NAMES: Record<string, string> = {
+  NVDA: 'NVIDIA Corporation',
+  PLTR: 'Palantir Technologies Inc.',
+  AAPL: 'Apple Inc.',
+  MSFT: 'Microsoft Corporation',
+  TSLA: 'Tesla, Inc.',
+  AMZN: 'Amazon.com, Inc.',
+  GOOGL: 'Alphabet Inc.',
+  META: 'Meta Platforms, Inc.',
+  ONDS: 'Ondas Holdings Inc.',
+  EOSE: 'Eos Energy Enterprises, Inc.',
+  'BDMS.BK': 'Bangkok Dusit Medical Services PCL',
+  'BTS.BK': 'BTS Group Holdings PCL',
+  'PTT.BK': 'PTT Public Company Limited',
+  'AOT.BK': 'Airports of Thailand PCL',
+  'CPALL.BK': 'CP ALL Public Company Limited',
+  'ADVANC.BK': 'Advanced Info Service PCL',
+  'KBANK.BK': 'Kasikornbank PCL',
+  'SCB.BK': 'SCB X Public Company Limited',
+  'DELTA.BK': 'Delta Electronics (Thailand) PCL',
+};
+
+function normalizeTickerSymbol(raw: string): string {
+  const cleaned = raw.trim().toUpperCase().replace(/\s+/g, '');
+  if (!cleaned) return '';
+
+  // Support Google Finance style prefixes e.g. BKK:BDMS, SET:BDMS, NASDAQ:NVDA, NYSE:PLTR
+  if (cleaned.includes(':')) {
+    const [left, right] = cleaned.split(':');
+    if (left === 'BKK' || left === 'SET') {
+      const sym = right.replace(/\.BK$/i, '');
+      return sym ? `${sym}.BK` : '';
+    }
+    if (right === 'BKK' || right === 'SET') {
+      const sym = left.replace(/\.BK$/i, '');
+      return sym ? `${sym}.BK` : '';
+    }
+    if (right && ['NASDAQ', 'NYSE', 'NYSEARCA', 'BATS', 'AMEX'].includes(left)) {
+      return right;
+    }
+    if (left && ['NASDAQ', 'NYSE', 'NYSEARCA', 'BATS', 'AMEX'].includes(right)) {
+      return left;
+    }
+    return right || left;
+  }
+
+  // Support BKK/BDMS
+  if (cleaned.startsWith('BKK/') || cleaned.startsWith('SET/')) {
+    const sym = cleaned.slice(4).replace(/\.BK$/i, '');
+    return sym ? `${sym}.BK` : '';
+  }
+
+  return cleaned;
+}
+
+function toGoogleFinanceSymbol(ticker: string): string {
+  const norm = normalizeTickerSymbol(ticker);
+  if (norm.endsWith('.BK')) {
+    return `BKK:${norm.slice(0, -3)}`;
+  }
+  return norm;
+}
+
+function cleanCompanyName(rawName: string | undefined, ticker: string): string {
+  const norm = normalizeTickerSymbol(ticker);
+  if (KNOWN_COMPANY_NAMES[norm] && (!rawName || rawName.includes('_'))) {
+    return KNOWN_COMPANY_NAMES[norm];
+  }
+  const trimmed = (rawName || '').trim();
+  if (!trimmed) return KNOWN_COMPANY_NAMES[norm] || norm;
+
+  // Yahoo Finance Thai tickers often format names like "BDMS_BANGKOK DUSIT MEDICAL"
+  const thaiPrefixMatch = trimmed.match(/^[A-Z0-9]{1,10}_(.+)$/);
+  if (thaiPrefixMatch) {
+    const base = thaiPrefixMatch[1]
+      .toLowerCase()
+      .replace(/\b\w/g, (c) => c.toUpperCase());
+    return KNOWN_COMPANY_NAMES[norm] || base;
+  }
+
+  return trimmed.slice(0, 80);
+}
+
+let yahooSessionCache: { cookie: string; crumb: string; expiresAt: number } | null = null;
+
+async function getYahooSession(forceRefresh = false): Promise<{ cookie: string; crumb: string } | null> {
+  if (!forceRefresh && yahooSessionCache && Date.now() < yahooSessionCache.expiresAt) {
+    return { cookie: yahooSessionCache.cookie, crumb: yahooSessionCache.crumb };
+  }
+
+  try {
+    const ua = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36';
+    const c1 = new AbortController();
+    const t1 = setTimeout(() => c1.abort(), 5000);
+    const seedRes = await fetch('https://fc.yahoo.com', {
+      headers: { 'User-Agent': ua },
+      redirect: 'manual',
+      signal: c1.signal,
+    });
+    clearTimeout(t1);
+
+    const headersAny = seedRes.headers as unknown as { getSetCookie?: () => string[] };
+    const setCookies: string[] =
+      typeof headersAny.getSetCookie === 'function'
+        ? headersAny.getSetCookie()
+        : seedRes.headers.get('set-cookie')
+        ? [seedRes.headers.get('set-cookie') as string]
+        : [];
+
+    const cookiePairs = setCookies
+      .map((entry) => entry.split(';')[0]?.trim())
+      .filter((pair): pair is string => Boolean(pair && pair.includes('=')));
+
+    const cookie = cookiePairs.join('; ');
+    if (!cookie) return null;
+
+    const c2 = new AbortController();
+    const t2 = setTimeout(() => c2.abort(), 5000);
+    const crumbRes = await fetch('https://query2.finance.yahoo.com/v1/test/getcrumb', {
+      headers: {
+        'User-Agent': ua,
+        Cookie: cookie,
+      },
+      signal: c2.signal,
+    });
+    clearTimeout(t2);
+
+    if (!crumbRes.ok) return null;
+    const crumb = (await crumbRes.text()).trim();
+    if (!crumb || crumb.startsWith('<')) return null;
+
+    yahooSessionCache = {
+      cookie,
+      crumb,
+      expiresAt: Date.now() + 25 * 60 * 1000,
+    };
+    return { cookie, crumb };
+  } catch {
+    return null;
+  }
+}
+
+async function fetchYahooQuotes(tickers: string[]): Promise<Map<string, LiveQuoteSummary>> {
+  const out = new Map<string, LiveQuoteSummary>();
+  if (tickers.length === 0) return out;
+
+  const ua = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36';
+
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const session = await getYahooSession(attempt > 0);
+    if (!session) continue;
+
+    try {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 6500);
+      const url = `https://query2.finance.yahoo.com/v7/finance/quote?symbols=${encodeURIComponent(
+        tickers.join(',')
+      )}&crumb=${encodeURIComponent(session.crumb)}`;
+      const res = await fetch(url, {
+        headers: {
+          'User-Agent': ua,
+          Cookie: session.cookie,
+        },
+        signal: controller.signal,
+      });
+      clearTimeout(timer);
+
+      if (res.status === 401 || res.status === 403) {
+        yahooSessionCache = null;
+        continue;
+      }
+      if (!res.ok) break;
+
+      const json = (await res.json()) as {
+        quoteResponse?: {
+          result?: Array<{
+            symbol?: string;
+            shortName?: string;
+            longName?: string;
+            currency?: string;
+            regularMarketPrice?: number;
+            trailingPE?: number;
+          }>;
+        };
+      };
+
+      const rows = json?.quoteResponse?.result || [];
+      for (const row of rows) {
+        if (!row.symbol || typeof row.regularMarketPrice !== 'number' || !Number.isFinite(row.regularMarketPrice) || row.regularMarketPrice <= 0) {
+          continue;
+        }
+        const norm = normalizeTickerSymbol(row.symbol);
+        const peRaw = row.trailingPE;
+        const currentPe =
+          typeof peRaw === 'number' && Number.isFinite(peRaw) && peRaw > 0
+            ? Number(peRaw.toFixed(2))
+            : null;
+        out.set(norm, {
+          ticker: norm,
+          googleSymbol: toGoogleFinanceSymbol(norm),
+          companyName: cleanCompanyName(row.longName || row.shortName, norm),
+          currency: (row.currency || (norm.endsWith('.BK') ? 'THB' : 'USD')).toUpperCase(),
+          currentPrice: Number(row.regularMarketPrice.toFixed(2)),
+          currentPe,
+          source: 'Yahoo Finance',
+        });
+      }
+      break;
+    } catch {
+      // Retry once or fall through
+    }
+  }
+
+  return out;
+}
+
+async function fetchYahooChartQuote(ticker: string): Promise<LiveQuoteSummary | null> {
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 4500);
+    const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(ticker)}?range=5d&interval=1d`;
+    const res = await fetch(url, {
+      headers: { 'User-Agent': 'Mozilla/5.0 (compatible; ChalipRadar/1.0)' },
+      signal: controller.signal,
+    });
+    clearTimeout(timer);
+    if (!res.ok) return null;
+
+    const json = (await res.json()) as {
+      chart?: {
+        result?: Array<{
+          meta?: {
+            symbol?: string;
+            currency?: string;
+            shortName?: string;
+            longName?: string;
+            regularMarketPrice?: number;
+          };
+        }>;
+      };
+    };
+
+    const meta = json?.chart?.result?.[0]?.meta;
+    if (!meta || typeof meta.regularMarketPrice !== 'number' || !Number.isFinite(meta.regularMarketPrice) || meta.regularMarketPrice <= 0) {
+      return null;
+    }
+
+    const norm = normalizeTickerSymbol(meta.symbol || ticker);
+    return {
+      ticker: norm,
+      googleSymbol: toGoogleFinanceSymbol(norm),
+      companyName: cleanCompanyName(meta.longName || meta.shortName, norm),
+      currency: (meta.currency || (norm.endsWith('.BK') ? 'THB' : 'USD')).toUpperCase(),
+      currentPrice: Number(meta.regularMarketPrice.toFixed(2)),
+      currentPe: null,
+      source: 'Yahoo Chart',
+    };
+  } catch {
+    return null;
+  }
+}
+
+async function fetchGoogleFinanceQuote(ticker: string): Promise<Partial<LiveQuoteSummary> | null> {
+  const norm = normalizeTickerSymbol(ticker);
+  const candidates = norm.endsWith('.BK')
+    ? [`${norm.slice(0, -3)}:BKK`]
+    : [`${norm}:NASDAQ`, `${norm}:NYSE`, `${norm}:NYSEARCA`];
+
+  const ua = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36';
+
+  for (const sym of candidates) {
+    try {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 3500);
+      const res = await fetch(`https://www.google.com/finance/quote/${encodeURIComponent(sym)}?hl=en`, {
+        headers: { 'User-Agent': ua },
+        signal: controller.signal,
+      });
+      clearTimeout(timer);
+      if (!res.ok) continue;
+
+      const html = await res.text();
+      const priceMatch = html.match(/data-last-price="([\d.,]+)"/);
+      if (!priceMatch) continue;
+
+      const price = Number(priceMatch[1].replace(/,/g, ''));
+      if (!Number.isFinite(price) || price <= 0) continue;
+
+      const currencyMatch = html.match(/data-currency-code="([A-Z]{3})"/);
+      const peMatch = html.match(/P\/E ratio[\s\S]{0,600}?class="P6K39c">([^<]+)</i);
+      const nameMatch = html.match(/class="zzDege">([^<]+)</);
+
+      let currentPe: number | null = null;
+      if (peMatch && peMatch[1]) {
+        const parsedPe = Number(peMatch[1].replace(/,/g, '').trim());
+        if (Number.isFinite(parsedPe) && parsedPe > 0) {
+          currentPe = Number(parsedPe.toFixed(2));
+        }
+      }
+
+      return {
+        ticker: norm,
+        googleSymbol: toGoogleFinanceSymbol(norm),
+        companyName: nameMatch?.[1] ? cleanCompanyName(nameMatch[1], norm) : cleanCompanyName(undefined, norm),
+        currency: currencyMatch?.[1] || (norm.endsWith('.BK') ? 'THB' : 'USD'),
+        currentPrice: Number(price.toFixed(2)),
+        currentPe,
+        source: 'Google Finance',
+      };
+    } catch {
+      // Try next exchange candidate
+    }
+  }
+  return null;
+}
+
+async function fetchQuotesFromGoogleSheet(tickers: string[]): Promise<Map<string, LiveQuoteSummary>> {
+  const out = new Map<string, LiveQuoteSummary>();
+  const { url, isConfigured } = getEffectiveSheetWebhookUrl();
+  if (!isConfigured || tickers.length === 0) return out;
+  const check = validateGoogleSheetWebhookUrl(url);
+  if (!check.valid) return out;
+
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 7000);
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        action: 'fetch_watchlist_quotes',
+        type: 'fetch_watchlist_quotes',
+        tickers,
+        googleSymbols: tickers.map(toGoogleFinanceSymbol),
+      }),
+      redirect: 'follow',
+      signal: controller.signal,
+    });
+    clearTimeout(timer);
+    if (!response.ok) return out;
+
+    const rawText = await response.text();
+    const parsed = JSON.parse(rawText) as {
+      quotes?:
+        | Record<string, { price?: unknown; currentPrice?: unknown; pe?: unknown; currentPe?: unknown; name?: unknown; companyName?: unknown; currency?: unknown }>
+        | Array<{ symbol?: unknown; ticker?: unknown; price?: unknown; currentPrice?: unknown; pe?: unknown; currentPe?: unknown; name?: unknown; companyName?: unknown; currency?: unknown }>;
+    };
+
+    const rawQuotes = parsed?.quotes;
+    if (!rawQuotes) return out;
+
+    const entries: Array<[string, Record<string, unknown>]> = Array.isArray(rawQuotes)
+      ? rawQuotes
+          .filter((item) => item && (typeof item.ticker === 'string' || typeof item.symbol === 'string'))
+          .map((item) => [String(item.ticker || item.symbol), item as Record<string, unknown>])
+      : Object.entries(rawQuotes).map(([k, v]) => [k, (v || {}) as Record<string, unknown>]);
+
+    for (const [sym, item] of entries) {
+      const norm = normalizeTickerSymbol(sym);
+      if (!norm) continue;
+      const priceVal = Number(item.currentPrice ?? item.price);
+      if (!Number.isFinite(priceVal) || priceVal <= 0) continue;
+      const peRaw = item.currentPe ?? item.pe;
+      const peNum = peRaw === null || peRaw === undefined || peRaw === '' || peRaw === 'N/A' ? NaN : Number(peRaw);
+      const currentPe = Number.isFinite(peNum) && peNum > 0 ? Number(peNum.toFixed(2)) : null;
+
+      out.set(norm, {
+        ticker: norm,
+        googleSymbol: toGoogleFinanceSymbol(norm),
+        companyName: cleanCompanyName(
+          typeof (item.companyName || item.name) === 'string' ? String(item.companyName || item.name) : undefined,
+          norm
+        ),
+        currency:
+          typeof item.currency === 'string' && item.currency.trim()
+            ? item.currency.trim().toUpperCase().slice(0, 8)
+            : norm.endsWith('.BK')
+            ? 'THB'
+            : 'USD',
+        currentPrice: Number(priceVal.toFixed(2)),
+        currentPe,
+        source: 'Google Sheets (=GOOGLEFINANCE)',
+      });
+    }
+  } catch {
+    // Graceful fallback to Yahoo Finance / Google Finance if Sheet does not implement fetch_watchlist_quotes
+  }
+
+  return out;
+}
+
+async function lookupLiveStockSummaries(rawTickers: string[]): Promise<Map<string, LiveQuoteSummary>> {
+  const uniqueTickers = Array.from(
+    new Set(
+      rawTickers
+        .map((t) => normalizeTickerSymbol(t))
+        .filter((t) => /^[A-Z0-9.\-^]{1,18}$/.test(t))
+    )
+  );
+  const result = new Map<string, LiveQuoteSummary>();
+  if (uniqueTickers.length === 0) return result;
+
+  // 1) Optional Google Sheets (=GOOGLEFINANCE) takes priority when configured & responsive
+  const sheetQuotes = await fetchQuotesFromGoogleSheet(uniqueTickers);
+  for (const [k, v] of sheetQuotes.entries()) {
+    result.set(k, v);
+  }
+
+  // 2) Batch-fetch remaining tickers from Yahoo Finance (with crumb session)
+  const missingForYahoo = uniqueTickers.filter((t) => !result.has(t));
+  if (missingForYahoo.length > 0) {
+    const yahooQuotes = await fetchYahooQuotes(missingForYahoo);
+    for (const [k, v] of yahooQuotes.entries()) {
+      result.set(k, v);
+    }
+  }
+
+  // 3) Fallback per ticker for any missing price OR missing P/E (Yahoo Chart + Google Finance)
+  await Promise.all(
+    uniqueTickers.map(async (ticker) => {
+      const existing = result.get(ticker);
+      if (existing && existing.currentPrice > 0 && existing.currentPe !== null) {
+        return;
+      }
+
+      let current = existing ?? null;
+      if (!current) {
+        current = await fetchYahooChartQuote(ticker);
+      }
+
+      // If still missing price or missing P/E, try Google Finance HTML quote page
+      if (!current || current.currentPe === null) {
+        const gf = await fetchGoogleFinanceQuote(ticker);
+        if (gf && typeof gf.currentPrice === 'number' && gf.currentPrice > 0) {
+          if (!current) {
+            current = {
+              ticker,
+              googleSymbol: toGoogleFinanceSymbol(ticker),
+              companyName: gf.companyName || cleanCompanyName(undefined, ticker),
+              currency: gf.currency || (ticker.endsWith('.BK') ? 'THB' : 'USD'),
+              currentPrice: gf.currentPrice,
+              currentPe: gf.currentPe ?? null,
+              source: 'Google Finance',
+            };
+          } else if (current.currentPe === null && gf.currentPe !== undefined && gf.currentPe !== null) {
+            current = {
+              ...current,
+              currentPe: gf.currentPe,
+              source: `${current.source} + Google Finance`,
+            };
+          }
+        }
+      }
+
+      if (current) {
+        result.set(ticker, current);
+      }
+    })
+  );
+
+  return result;
 }
 
 // Per-IP 30-second cooldown map for guestbook messages
@@ -502,6 +1067,7 @@ async function startServer() {
     saveConfig(appConfig);
 
     const token = signAdminToken();
+    setAdminSessionCookie(req, res, token);
     const line = getEffectiveLineCredentials();
     const sheet = getEffectiveSheetWebhookUrl();
     const dailyQrDate = getBangkokDateString();
@@ -518,6 +1084,40 @@ async function startServer() {
       tasks: appConfig.tasks,
       notificationHistory: appConfig.notificationHistory,
     });
+  });
+
+  // Restore existing admin session across page refreshes & dev-server restarts
+  app.get('/api/admin/session', (req: Request, res: Response) => {
+    const token = extractAdminToken(req);
+    if (!token || !verifyAdminToken(token)) {
+      res.json({ authenticated: false });
+      return;
+    }
+    const refreshedToken = signAdminToken();
+    setAdminSessionCookie(req, res, refreshedToken);
+    const line = getEffectiveLineCredentials();
+    const sheet = getEffectiveSheetWebhookUrl();
+    const dailyQrDate = getBangkokDateString();
+    res.json({
+      authenticated: true,
+      token: refreshedToken,
+      lineConfigured: line.isConfigured,
+      maskedUserId: maskId(line.userId),
+      sheetConfigured: sheet.isConfigured,
+      maskedSheetUrl: maskWebhookUrl(sheet.url),
+      hasEnvPasscode: Boolean(process.env.ADMIN_PASSCODE?.trim()),
+      dailyQrPasscode: getDailyQrCode(appConfig, dailyQrDate),
+      dailyQrDate,
+      alerts: appConfig.alerts,
+      tasks: appConfig.tasks,
+      notificationHistory: appConfig.notificationHistory,
+      recentNotes: appConfig.recentNotes.slice(0, 10),
+    });
+  });
+
+  app.post('/api/admin/logout', (req: Request, res: Response) => {
+    clearAdminSessionCookie(req, res);
+    res.json({ ok: true });
   });
 
   // Admin unlock via server-side passcode verification
@@ -548,6 +1148,7 @@ async function startServer() {
     }
 
     const token = signAdminToken();
+    setAdminSessionCookie(req, res, token);
     const line = getEffectiveLineCredentials();
     const sheet = getEffectiveSheetWebhookUrl();
     const dailyQrDate = getBangkokDateString();
@@ -780,19 +1381,88 @@ async function startServer() {
   });
 
   // Watchlist Radar CRUD (Admin protected)
+  const sanitizeOptionalPe = (raw: unknown): number | null => {
+    if (raw === null || raw === undefined || raw === '') return null;
+    const n = Number(raw);
+    if (!Number.isFinite(n) || n <= 0) return null;
+    return Number(Math.min(9999, n).toFixed(2));
+  };
+
+  app.get('/api/admin/stock-lookup/:ticker', requireAdmin, async (req: Request, res: Response) => {
+    const raw = String(req.params.ticker || '');
+    const ticker = normalizeTickerSymbol(raw);
+    if (!ticker || !/^[A-Z0-9.\-^]{1,18}$/.test(ticker)) {
+      res.status(400).json({ error: 'รูปแบบชื่อย่อหุ้นไม่ถูกต้องค่ะ (ตัวอย่าง: NVDA, PLTR, BKK:BDMS)' });
+      return;
+    }
+
+    const found = await lookupLiveStockSummaries([ticker]);
+    const quote = found.get(ticker);
+    if (!quote) {
+      res.status(404).json({
+        error: `ไม่พบข้อมูลหุ้น "${raw.trim().toUpperCase()}" ค่ะ ลองตรวจสอบชื่อย่ออีกครั้ง (หุ้นไทยใช้ เช่น BKK:BDMS หรือ BDMS.BK)`,
+      });
+      return;
+    }
+
+    res.json({ ok: true, quote });
+  });
+
+  app.post('/api/admin/alerts/refresh-all', requireAdmin, async (_req: Request, res: Response) => {
+    if (appConfig.alerts.length === 0) {
+      res.json({ ok: true, updatedCount: 0, alerts: appConfig.alerts, sources: [] });
+      return;
+    }
+
+    const tickers = appConfig.alerts.map((a) => normalizeTickerSymbol(a.ticker));
+    const quoteMap = await lookupLiveStockSummaries(tickers);
+    let updatedCount = 0;
+    const sources = new Set<string>();
+
+    appConfig.alerts = appConfig.alerts.map((rule) => {
+      const norm = normalizeTickerSymbol(rule.ticker);
+      const quote = quoteMap.get(norm);
+      if (!quote) return rule;
+      updatedCount += 1;
+      sources.add(quote.source);
+      const shouldReplaceName =
+        !rule.companyName ||
+        rule.companyName.toUpperCase() === rule.ticker.toUpperCase() ||
+        rule.companyName.toUpperCase().startsWith(`${norm.replace(/\.BK$/i, '')}_`);
+      return {
+        ...rule,
+        ticker: norm,
+        companyName: shouldReplaceName ? quote.companyName : rule.companyName,
+        currency: quote.currency || rule.currency,
+        currentPrice: quote.currentPrice,
+        currentPe: quote.currentPe,
+      };
+    });
+
+    saveConfig(appConfig);
+    res.json({
+      ok: true,
+      updatedCount,
+      alerts: appConfig.alerts,
+      sources: Array.from(sources),
+    });
+  });
+
   app.post('/api/alerts', requireAdmin, (req: Request, res: Response) => {
-    const ticker = typeof req.body?.ticker === 'string' ? req.body.ticker.trim().toUpperCase() : '';
+    const ticker = normalizeTickerSymbol(typeof req.body?.ticker === 'string' ? req.body.ticker : '');
     const companyName = typeof req.body?.companyName === 'string' ? req.body.companyName.trim().slice(0, 80) : ticker;
-    const currency = typeof req.body?.currency === 'string' ? req.body.currency.trim().slice(0, 8) : 'USD';
+    const currency = typeof req.body?.currency === 'string' ? req.body.currency.trim().slice(0, 8) : ticker.endsWith('.BK') ? 'THB' : 'USD';
     const mode = req.body?.mode === 'near_low' ? 'near_low' : 'drop_from_high';
     const percent = Number(req.body?.percent);
     const referencePrice = Number(req.body?.referencePrice);
     const targetPrice = Number(req.body?.targetPrice);
     const currentPrice = Number(req.body?.currentPrice);
+    const currentPe = sanitizeOptionalPe(req.body?.currentPe);
+    const targetPe = sanitizeOptionalPe(req.body?.targetPe);
     const timeframeLabel = typeof req.body?.timeframeLabel === 'string' ? req.body.timeframeLabel.trim().slice(0, 20) : '1Y';
     const note = typeof req.body?.note === 'string' ? req.body.note.trim().slice(0, 200) : '';
 
-    if (!/^[A-Z0-9.\-^]{1,15}$/.test(ticker)) {
+    if (!/^[A-Z0-9.\-^]{1,18}$/.test(ticker)) {
       res.status(400).json({ error: 'ชื่อย่อหุ้นไม่ถูกต้องค่ะ' });
       return;
     }
@@ -815,6 +1485,8 @@ async function startServer() {
       referencePrice: Number(referencePrice.toFixed(2)),
       targetPrice: Number(targetPrice.toFixed(2)),
       currentPrice: Number.isFinite(currentPrice) && currentPrice > 0 ? Number(currentPrice.toFixed(2)) : undefined,
+      currentPe,
+      targetPe,
       timeframeLabel,
       active: true,
       note,
@@ -836,6 +1508,10 @@ async function startServer() {
     const nextTarget = req.body?.targetPrice !== undefined ? Number(req.body.targetPrice) : existing.targetPrice;
     const nextActive = typeof req.body?.active === 'boolean' ? req.body.active : existing.active;
     const nextNote = typeof req.body?.note === 'string' ? req.body.note.trim().slice(0, 200) : existing.note;
+    const nextCurrentPe =
+      req.body?.currentPe !== undefined ? sanitizeOptionalPe(req.body.currentPe) : existing.currentPe;
+    const nextTargetPe =
+      req.body?.targetPe !== undefined ? sanitizeOptionalPe(req.body.targetPe) : existing.targetPe;
 
     if (!Number.isFinite(nextPercent) || nextPercent <= 0 || nextPercent >= 100 || !Number.isFinite(nextTarget) || nextTarget <= 0) {
       res.status(400).json({ error: 'ค่าเป้าหมายไม่ถูกต้องค่ะ' });
@@ -846,6 +1522,8 @@ async function startServer() {
       ...existing,
       percent: Number(nextPercent.toFixed(2)),
       targetPrice: Number(nextTarget.toFixed(2)),
+      currentPe: nextCurrentPe,
+      targetPe: nextTargetPe,
       active: nextActive,
       note: nextNote,
     };
@@ -867,11 +1545,27 @@ async function startServer() {
     }
     const currentPrice = Number(req.body?.currentPrice) || rule.currentPrice || rule.targetPrice;
     const sym = rule.currency === 'THB' ? '฿' : '$';
+    const peReached =
+      typeof rule.currentPe === 'number' &&
+      rule.currentPe > 0 &&
+      typeof rule.targetPe === 'number' &&
+      rule.targetPe > 0 &&
+      rule.currentPe <= rule.targetPe;
     const modeText =
       rule.mode === 'drop_from_high'
         ? `ย่อตัวลง ${rule.percent}% จากจุดสูงสุด (${sym}${rule.referencePrice.toFixed(2)})`
         : `ลงมาใกล้จุดต่ำสุดในระยะ ${rule.percent}% (ฐาน ${sym}${rule.referencePrice.toFixed(2)})`;
-    const msg = `📡 แจ้งเตือน Watchlist Radar (บอท chalip)\nหุ้น: ${rule.ticker} (${rule.companyName})\nเงื่อนไข: ${modeText}\n🎯 ราคาเป้าหมาย: ${sym}${rule.targetPrice.toFixed(2)}\n📍 ราคาล่าสุด: ${sym}${currentPrice.toFixed(2)}${rule.note ? `\n📝 โน้ต: ${rule.note}` : ''}`;
+    const peText =
+      typeof rule.currentPe === 'number' && rule.currentPe > 0
+        ? `\n📊 ค่า P/E ปัจจุบัน: ${rule.currentPe} เท่า (คืนทุน ~${rule.currentPe} ปี)${
+            typeof rule.targetPe === 'number' && rule.targetPe > 0
+              ? peReached
+                ? ` ✅ ลดลงต่ำกว่าเป้า P/E ${rule.targetPe} แล้วค่ะ!`
+                : ` · เป้าหมาย P/E ≤ ${rule.targetPe}`
+              : ''
+          }`
+        : '';
+    const msg = `📡 แจ้งเตือน Watchlist Radar (บอท chalip)\nหุ้น: ${rule.ticker} (${rule.companyName})\nเงื่อนไข: ${modeText}\n🎯 ราคาเป้าหมาย: ${sym}${rule.targetPrice.toFixed(2)}\n📍 ราคาล่าสุด: ${sym}${currentPrice.toFixed(2)}${peText}${rule.note ? `\n📝 โน้ต: ${rule.note}` : ''}`;
 
     const result = await sendLinePushMessage(msg);
     if (!result.ok) {
@@ -894,8 +1588,10 @@ async function startServer() {
 
     appendHistory({
       category: 'watchlist',
-      title: `แจ้งเตือนหุ้น ${rule.ticker} เข้า LINE`,
-      message: `${modeText} · เป้า ${sym}${rule.targetPrice.toFixed(2)}`,
+      title: peReached ? `แจ้งเตือน P/E หุ้น ${rule.ticker} เข้า LINE` : `แจ้งเตือนหุ้น ${rule.ticker} เข้า LINE`,
+      message: peReached
+        ? `P/E ${rule.currentPe} ≤ เป้า ${rule.targetPe} · คืนทุน ~${rule.currentPe} ปี`
+        : `${modeText} · เป้า ${sym}${rule.targetPrice.toFixed(2)}`,
       channel: 'LINE',
       status: 'sent',
     });
@@ -1061,8 +1757,8 @@ async function startServer() {
 
   // Live stock quote + 5Y daily OHLCV proxy with graceful fallback signal
   app.get('/api/stock/:ticker', async (req: Request, res: Response) => {
-    const ticker = String(req.params.ticker || '').trim().toUpperCase();
-    if (!/^[A-Z0-9.\-^]{1,15}$/.test(ticker)) {
+    const ticker = normalizeTickerSymbol(String(req.params.ticker || ''));
+    if (!/^[A-Z0-9.\-^]{1,18}$/.test(ticker)) {
       res.status(400).json({ error: 'Invalid ticker format' });
       return;
     }

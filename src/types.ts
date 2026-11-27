@@ -54,6 +54,8 @@ export interface AlertRule {
   referencePrice: number;
   targetPrice: number;
   currentPrice?: number;
+  currentPe?: number | null;
+  targetPe?: number | null;
   timeframeLabel: string;
   active: boolean;
   note?: string;
@@ -91,4 +93,15 @@ export interface LiveNotificationItem {
   timestamp: string;
 }
 
+export interface LiveQuoteSummary {
+  ticker: string;
+  googleSymbol: string;
+  companyName: string;
+  currency: string;
+  currentPrice: number;
+  currentPe: number | null;
+  source: string;
+}
+
 export type AppView = 'dashboard' | 'stocks' | 'manage' | 'settings';
+

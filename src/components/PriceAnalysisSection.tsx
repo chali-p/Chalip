@@ -124,9 +124,9 @@ export const PriceAnalysisSection: React.FC<PriceAnalysisSectionProps> = ({
   return (
     <section id="analysis-section" className="space-y-4 sm:space-y-5">
       {/* Main Price Analysis Card */}
-      <div className="bg-white border border-[#F2DAE3] rounded-2xl shadow-[0_8px_28px_-12px_rgba(181,56,102,0.12)] p-3.5 sm:p-5 space-y-4">
+      <div className="@container bg-white border border-[#F2DAE3] rounded-2xl shadow-[0_8px_28px_-12px_rgba(181,56,102,0.12)] p-3.5 sm:p-5 space-y-4">
         {/* Top Row: Stock Identity & Timeframe Selector */}
-        <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3 pb-3.5 border-b border-[#F6E6EC]">
+        <div className="flex flex-col @[1060px]:flex-row @[1060px]:items-center justify-between gap-3 pb-3.5 border-b border-[#F6E6EC]">
           <div>
             <div className="flex flex-wrap items-center gap-2.5">
               <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#36222B] font-mono">
@@ -302,8 +302,8 @@ export const PriceAnalysisSection: React.FC<PriceAnalysisSectionProps> = ({
           </p>
         )}
 
-        {/* Key Metrics Grid (4 clean columns across sm+ so mobile landscape stays compact) */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3.5">
+        {/* Key Metrics Grid (4 columns when card >= 540px, 2x2 when narrower) */}
+        <div className="grid grid-cols-2 @[540px]:grid-cols-4 gap-2.5 sm:gap-3.5">
           <div className="bg-[#FFF9FB] border border-[#F5E3EA] rounded-xl p-3 sm:p-3.5">
             <div className="text-[11px] sm:text-xs font-medium text-[#8C6474]">ราคาปัจจุบัน (Current Price)</div>
             <div className="mt-1 flex items-baseline gap-2 flex-wrap">

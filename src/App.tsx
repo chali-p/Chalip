@@ -1,7 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { TopBar } from './components/TopBar';
 import { DashboardOverview } from './components/DashboardOverview';
-import { MarketSelector, type MarketTab } from './components/MarketSelector';
+import {
+  MarketSelector,
+  getInitialDrawerWidth,
+  MIN_DRAWER_WIDTH,
+  type MarketTab,
+} from './components/MarketSelector';
 import { PriceAnalysisSection } from './components/PriceAnalysisSection';
 import { LineAlertsPanel } from './components/LineAlertsPanel';
 import { ManageRadarView } from './components/ManageRadarView';
@@ -18,6 +23,7 @@ import type {
   AlertRule,
   AppView,
   LiveNotificationItem,
+  LiveQuoteSummary,
   NotificationHistoryItem,
   StockSeriesData,
   TaskRadarItem,
@@ -38,6 +44,12 @@ export default function App() {
   // Stock Radar Selection State
   const [activeTab, setActiveTab] = useState<MarketTab>('us');
   const [marketDrawerOpen, setMarketDrawerOpen] = useState<boolean>(false);
+  const [drawerWidth, setDrawerWidth] = useState<number>(getInitialDrawerWidth);
+  const [drawerCollapsed, setDrawerCollapsed] = useState<boolean>(false);
+  const [isResizingDrawer, setIsResizingDrawer] = useState<boolean>(false);
+  const [viewportWidth, setViewportWidth] = useState<number>(() =>
+    typeof window !== 'undefined' ? window.innerWidth : 1280
+  );
   const [selectedTicker, setSelectedTicker] = useState<string>('NVDA');
   const [stockData, setStockData] = useState<StockSeriesData>(() => buildFallbackStockData('NVDA'));
   const [loadingTicker, setLoadingTicker] = useState<boolean>(false);
@@ -47,8 +59,9 @@ export default function App() {
   const [customDays, setCustomDays] = useState<number | null>(null);
   const [customLabel, setCustomLabel] = useState<string>('1Y');
 
-  // Admin & Config State (Bearer token held strictly in memory)
+  // Admin & Config State (HttpOnly cookie + in-memory token so edits/reloads never log you out)
   const [adminToken, setAdminToken] = useState<string | null>(null);
+  const [sessionChecked, setSessionChecked] = useState(false);
   const [unlockModalOpen, setUnlockModalOpen] = useState(false);
   const [settingsModalOpen, setSettingsModalOpen] = useState(false);
   const [avatarDataUrl, setAvatarDataUrl] = useState<string | null>(null);
@@ -69,20 +82,55 @@ export default function App() {
 
   const isAdmin = Boolean(adminToken);
 
-  // Bootstrap non-sensitive public state (private LINE alerts & tasks stay Admin-gated)
+  // Track viewport width for side-by-side drawer docking
   useEffect(() => {
-    fetch('/api/bootstrap')
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (!data) return;
-        setAvatarDataUrl(data.avatarDataUrl ?? null);
-        setSheetConfigured(Boolean(data.sheetConfigured));
-        setLineConfigured(Boolean(data.lineConfigured));
-        setNeedsPasscodeSetup(Boolean(data.needsPasscodeSetup));
+    const handleResize = () => {
+      setViewportWidth(window.innerWidth);
+    };
+    window.addEventListener('resize', handleResize);
+    return () => window.removeEventListener('resize', handleResize);
+  }, []);
+
+  // Bootstrap public state and silently restore active owner session across reloads/restarts
+  useEffect(() => {
+    let active = true;
+    Promise.all([
+      fetch('/api/bootstrap', { credentials: 'include' })
+        .then((res) => (res.ok ? res.json() : null))
+        .catch(() => null),
+      fetch('/api/admin/session', { credentials: 'include' })
+        .then((res) => (res.ok ? res.json() : null))
+        .catch(() => null),
+    ])
+      .then(([boot, session]) => {
+        if (!active) return;
+        if (boot) {
+          setAvatarDataUrl(boot.avatarDataUrl ?? null);
+          setSheetConfigured(Boolean(boot.sheetConfigured));
+          setLineConfigured(Boolean(boot.lineConfigured));
+          setNeedsPasscodeSetup(Boolean(boot.needsPasscodeSetup));
+        }
+        if (session?.authenticated && session.token) {
+          setAdminToken(session.token);
+          setLineConfigured(Boolean(session.lineConfigured));
+          setMaskedUserId(session.maskedUserId || '');
+          setSheetConfigured(Boolean(session.sheetConfigured));
+          setMaskedSheetUrl(session.maskedSheetUrl || '');
+          setHasEnvPasscode(Boolean(session.hasEnvPasscode));
+          setDailyQrPasscode(session.dailyQrPasscode || '');
+          setDailyQrDate(session.dailyQrDate || '');
+          if (Array.isArray(session.alerts)) setAlerts(session.alerts);
+          if (Array.isArray(session.tasks)) setTasks(session.tasks);
+          if (Array.isArray(session.notificationHistory)) setNotificationHistory(session.notificationHistory);
+          if (Array.isArray(session.recentNotes)) setRecentNotes(session.recentNotes);
+        }
       })
-      .catch(() => {
-        // Ignore network errors on bootstrap
+      .finally(() => {
+        if (active) setSessionChecked(true);
       });
+    return () => {
+      active = false;
+    };
   }, []);
 
   // Load stock series (live Yahoo Finance via backend proxy with 5Y deterministic fallback)
@@ -191,6 +239,7 @@ export default function App() {
 
   const fetchAdminSettings = useCallback(async (token: string) => {
     const res = await fetch('/api/admin/settings', {
+      credentials: 'include',
       headers: { Authorization: `Bearer ${token}` },
     });
     if (res.ok) {
@@ -212,6 +261,7 @@ export default function App() {
   const handleClaimPasscode = async (passcode: string) => {
     const res = await fetch('/api/admin/claim', {
       method: 'POST',
+      credentials: 'include',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ passcode }),
     });
@@ -238,6 +288,7 @@ export default function App() {
   const handleUnlock = async (passcode: string) => {
     const res = await fetch('/api/admin/unlock', {
       method: 'POST',
+      credentials: 'include',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ passcode }),
     });
@@ -394,7 +445,38 @@ export default function App() {
     }
   };
 
-  // Watchlist Alert CRUD
+  // Watchlist Alert CRUD & Live Auto-Fetch
+  const handleLookupStock = async (ticker: string): Promise<LiveQuoteSummary> => {
+    if (!adminToken) throw new Error('กรุณาปลดล็อกเจ้าของแอปก่อนค่ะ');
+    const clean = ticker.trim();
+    if (!clean) throw new Error('กรุณาพิมพ์ชื่อย่อหุ้นก่อนค่ะ');
+    const res = await fetch(`/api/admin/stock-lookup/${encodeURIComponent(clean)}`, {
+      credentials: 'include',
+      headers: { Authorization: `Bearer ${adminToken}` },
+    });
+    const data = await res.json();
+    if (!res.ok || !data?.quote) {
+      throw new Error(data?.error || 'ไม่พบข้อมูลหุ้นนี้ค่ะ');
+    }
+    return data.quote as LiveQuoteSummary;
+  };
+
+  const handleRefreshAllAlerts = async (): Promise<{ updatedCount: number; sources: string[] }> => {
+    if (!adminToken) throw new Error('กรุณาปลดล็อกเจ้าของแอปก่อนค่ะ');
+    const res = await fetch('/api/admin/alerts/refresh-all', {
+      method: 'POST',
+      credentials: 'include',
+      headers: { Authorization: `Bearer ${adminToken}` },
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data?.error || 'อัปเดตข้อมูลไม่สำเร็จค่ะ');
+    if (Array.isArray(data.alerts)) setAlerts(data.alerts);
+    return {
+      updatedCount: typeof data.updatedCount === 'number' ? data.updatedCount : 0,
+      sources: Array.isArray(data.sources) ? data.sources : [],
+    };
+  };
+
   const handleCreateAlert = async (payload: {
     ticker: string;
     companyName: string;
@@ -404,12 +486,15 @@ export default function App() {
     referencePrice: number;
     targetPrice: number;
     currentPrice?: number;
+    currentPe?: number | null;
+    targetPe?: number | null;
     timeframeLabel: string;
     note?: string;
   }) => {
     if (!adminToken) throw new Error('กรุณาปลดล็อกเจ้าของแอปก่อนค่ะ');
     const res = await fetch('/api/alerts', {
       method: 'POST',
+      credentials: 'include',
       headers: {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${adminToken}`,
@@ -518,6 +603,7 @@ export default function App() {
   };
 
   const handleLockAdmin = () => {
+    fetch('/api/admin/logout', { method: 'POST', credentials: 'include' }).catch(() => {});
     setAdminToken(null);
     setDailyQrPasscode('');
     setDailyQrDate('');
@@ -531,19 +617,34 @@ export default function App() {
   };
 
   const handleSelectMarketTab = (tab: MarketTab) => {
-    if (activeView === 'stocks' && marketDrawerOpen && activeTab === tab) {
+    if (activeView === 'stocks' && marketDrawerOpen && !drawerCollapsed && activeTab === tab) {
       setMarketDrawerOpen(false);
       return;
     }
     setActiveView('stocks');
     setActiveTab(tab);
+    setDrawerCollapsed(false);
     setMarketDrawerOpen(true);
   };
+
+  const canDockSideBySide = viewportWidth >= 560;
+  const effectiveDrawerWidth = canDockSideBySide
+    ? Math.round(Math.min(drawerWidth, Math.max(MIN_DRAWER_WIDTH, viewportWidth - 360)))
+    : Math.round(Math.min(drawerWidth, Math.max(MIN_DRAWER_WIDTH, viewportWidth - 16)));
+  const dockedRightOffset =
+    isAdmin && marketDrawerOpen && !drawerCollapsed && canDockSideBySide ? effectiveDrawerWidth : 0;
+
+  if (!sessionChecked) {
+    return <div className="min-h-screen bg-[#FFFDFB]" />;
+  }
 
   return (
     <div
       id="top"
+      style={dockedRightOffset > 0 ? { paddingRight: `${dockedRightOffset}px` } : undefined}
       className={`min-h-screen text-[#36222B] flex flex-col ${
+        isResizingDrawer ? 'transition-none' : 'transition-[padding] duration-200 ease-out'
+      } ${
         !isAdmin
           ? 'bg-gradient-to-b from-[#FFE6F0] via-[#FFF1F6] to-[#FFE9F2]'
           : 'bg-[#FFFDFB]'
@@ -658,6 +759,9 @@ export default function App() {
                 tasks={tasks}
                 sheetConfigured={sheetConfigured}
                 onOpenUnlock={() => setUnlockModalOpen(true)}
+                onOpenSettings={() => setActiveView('settings')}
+                onLookupStock={handleLookupStock}
+                onRefreshAllAlerts={handleRefreshAllAlerts}
                 onCreateAlert={handleCreateAlert}
                 onUpdateAlert={handleUpdateAlert}
                 onDeleteAlert={handleDeleteAlert}
@@ -718,13 +822,19 @@ export default function App() {
           selectedTicker={stockData.ticker}
           onSelectTicker={(ticker) => {
             loadTicker(ticker);
-            if (typeof window !== 'undefined' && window.innerWidth < 520) {
+            if (viewportWidth < 560) {
               setMarketDrawerOpen(false);
             }
           }}
           globalTop50={GLOBAL_TOP_50}
           usTop50={US_TOP_50}
           loadingTicker={loadingTicker}
+          drawerWidth={effectiveDrawerWidth}
+          onChangeDrawerWidth={setDrawerWidth}
+          isCollapsed={drawerCollapsed}
+          onChangeCollapsed={setDrawerCollapsed}
+          isResizing={isResizingDrawer}
+          onChangeResizing={setIsResizingDrawer}
         />
       )}
 

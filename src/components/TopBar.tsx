@@ -160,7 +160,7 @@ export const TopBar: React.FC<TopBarProps> = ({
   );
 
   return (
-    <header className="sticky top-0 z-30 bg-[#FFFDFB]/95 backdrop-blur-md border-b border-[#F2DCE4]">
+    <header className="@container sticky top-0 z-30 bg-[#FFFDFB]/95 backdrop-blur-md border-b border-[#F2DCE4]">
       <div className="max-w-[1280px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3 xl:gap-4">
         {/* Top-Left: Chali Profile Picture + Brand */}
         <div className="flex items-center gap-2.5 shrink-0">
@@ -196,7 +196,7 @@ export const TopBar: React.FC<TopBarProps> = ({
         </div>
 
         {/* Center Nav Links */}
-        <nav className="hidden md:flex items-center gap-4 text-[13px] font-medium text-[#6F4C5B] shrink-0">
+        <nav className="hidden @[700px]:flex items-center gap-4 text-[13px] font-medium text-[#6F4C5B] shrink-0">
           {NAV_ITEMS.map((item) => {
             const active = activeView === item.id;
             return (
@@ -216,8 +216,8 @@ export const TopBar: React.FC<TopBarProps> = ({
           })}
         </nav>
 
-        {/* Market Selector Tabs inline on Desktop Header */}
-        <div className="hidden min-[1140px]:flex items-center shrink-0">
+        {/* Market Selector Tabs inline on Wide Header */}
+        <div className="hidden @[1120px]:flex items-center shrink-0">
           {renderMarketTabs(false)}
         </div>
 
@@ -229,7 +229,7 @@ export const TopBar: React.FC<TopBarProps> = ({
             className="inline-flex items-center gap-1.5 px-3 py-2 min-h-[38px] rounded-xl text-xs font-semibold bg-[#B53866] text-white hover:bg-[#9E2E58] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             <Unlock className="w-3.5 h-3.5 shrink-0" />
-            <span className="hidden sm:inline">โหมดเจ้าของ</span>
+            <span className="hidden @[520px]:inline">โหมดเจ้าของ</span>
           </button>
 
           <button
@@ -239,14 +239,14 @@ export const TopBar: React.FC<TopBarProps> = ({
             className="inline-flex items-center gap-1 px-2.5 py-2 min-h-[38px] rounded-xl text-xs font-semibold bg-white border border-[#E5C1CE] text-[#6F4C5B] hover:border-[#B53866] hover:text-[#B53866] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             <LogOut className="w-3.5 h-3.5 shrink-0" />
-            <span className="hidden sm:inline">ล็อคออก</span>
+            <span className="hidden @[520px]:inline">ล็อคออก</span>
           </button>
         </div>
       </div>
 
-      {/* Tablet/Mobile Sticky Sub-Header for Market Selector Tabs & Mobile Nav */}
-      <div className="flex min-[1140px]:hidden flex-col gap-2 px-4 py-2 border-t border-[#F7E8EE] bg-[#FFF9FB]">
-        <div className="flex md:hidden items-center gap-1 overflow-x-auto">
+      {/* Sub-Header for Market Selector Tabs & Compact Nav */}
+      <div className="flex @[1120px]:hidden flex-col gap-2 px-4 py-2 border-t border-[#F7E8EE] bg-[#FFF9FB]">
+        <div className="flex @[700px]:hidden items-center gap-1 overflow-x-auto">
           {NAV_ITEMS.map((item) => {
             const active = activeView === item.id;
             return (
@@ -263,7 +263,7 @@ export const TopBar: React.FC<TopBarProps> = ({
             );
           })}
         </div>
-        <div className="flex items-center justify-center sm:justify-start overflow-x-auto">
+        <div className="flex items-center justify-center @[640px]:justify-start overflow-x-auto">
           {renderMarketTabs(true)}
         </div>
       </div>
