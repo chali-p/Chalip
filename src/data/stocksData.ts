@@ -371,22 +371,28 @@ export function generate5YearHistory(meta: StockMeta): DailyBar[] {
   const finalRaw = rawPrices[n - 1];
   const scale = meta.currentPrice / finalRaw;
 
+  let prevClose = Number(Math.max(0.1, rawPrices[0] * scale).toFixed(2));
   for (let i = 0; i < n; i++) {
     const close = Number(Math.max(0.1, rawPrices[i] * scale).toFixed(2));
-    const spread = close * (0.006 + rand() * meta.volatility * 0.85);
-    const high = Number((close + spread * (0.4 + rand() * 0.6)).toFixed(2));
-    const low = Number(Math.max(0.05, close - spread * (0.4 + rand() * 0.6)).toFixed(2));
-    const volume = i === n - 1
-      ? meta.latestVolume
-      : Math.max(100_000, Math.round(meta.latestVolume * (0.62 + rand() * 0.85)));
+    const overnightGap = (rand() - 0.5) * meta.volatility * 0.45 * prevClose;
+    const open = Number(Math.max(0.05, prevClose + overnightGap).toFixed(2));
+    const spread = Math.max(Math.abs(close - open), close * (0.006 + rand() * meta.volatility * 0.85));
+    const high = Number((Math.max(open, close) + spread * (0.25 + rand() * 0.55)).toFixed(2));
+    const low = Number(Math.max(0.05, Math.min(open, close) - spread * (0.25 + rand() * 0.55)).toFixed(2));
+    const volume =
+      i === n - 1
+        ? meta.latestVolume
+        : Math.max(100_000, Math.round(meta.latestVolume * (0.62 + rand() * 0.85)));
 
     bars.push({
       date: tradingDates[i],
+      open,
       close,
-      high: Math.max(high, close),
-      low: Math.min(low, close),
+      high,
+      low,
       volume,
     });
+    prevClose = close;
   }
 
   return bars;

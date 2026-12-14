@@ -18,11 +18,15 @@ import {
   ArrowDownRight,
   Check,
   EyeOff,
+  CandlestickChart,
+  LineChart,
 } from 'lucide-react';
-import type { AppView, StockSeriesData, TimeframePreset } from '../types';
+import type { AppView, ChartDisplayType, StockSeriesData, TimeframePreset } from '../types';
 import type { MarketTab } from './MarketSelector';
 import { ChaliProfileFrame } from './ChaliProfileFrame';
 import {
+  computeSupportResistanceLevels,
+  ensureDailyOhlc,
   formatPrice,
   formatThaiShortDate,
   formatVolume,
@@ -46,6 +50,10 @@ interface TopBarProps {
   customDays: number | null;
   customLabel: string;
   onSelectPreset: (p: TimeframePreset) => void;
+  chartType: ChartDisplayType;
+  onChangeChartType: (t: ChartDisplayType) => void;
+  showSupportResistance: boolean;
+  onToggleSupportResistance: () => void;
   onRefreshQuote: () => void;
   loadingTicker: boolean;
 }
@@ -81,7 +89,19 @@ const QUICK_MARKET_BUTTONS: Array<{
   { id: 'global', label: 'หุ้น Top 50 ทั่วโลก', shortLabel: 'Top 50 ทั่วโลก', Icon: Globe },
 ];
 
-const COVER_PRESETS: TimeframePreset[] = ['3M', '6M', '1Y', '3Y', '5Y'];
+const COVER_PRESETS: TimeframePreset[] = [
+  '1M',
+  '3M',
+  '6M',
+  '9M',
+  '1Y',
+  '2Y',
+  '3Y',
+  '4Y',
+  '5Y',
+  'All',
+];
+const MOBILE_COVER_PRESETS: TimeframePreset[] = ['1M', '3M', '1Y', 'All'];
 
 export const TopBar: React.FC<TopBarProps> = ({
   activeView,
@@ -99,15 +119,37 @@ export const TopBar: React.FC<TopBarProps> = ({
   customDays,
   customLabel,
   onSelectPreset,
+  chartType,
+  onChangeChartType,
+  showSupportResistance,
+  onToggleSupportResistance,
   onRefreshQuote,
   loadingTicker,
 }) => {
   const [menuOpen, setMenuOpen] = useState(false);
   const [settingsButtonVisible, setSettingsButtonVisible] = useState(false);
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
+  const [chartBoxSize, setChartBoxSize] = useState<{ w: number; h: number }>({ w: 1200, h: 325 });
+  const coverChartRef = useRef<HTMLDivElement | null>(null);
   const menuRef = useRef<HTMLDivElement | null>(null);
   const emptyClickCountRef = useRef(0);
   const emptyClickResetTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    const el = coverChartRef.current;
+    if (!el) return;
+    const updateSize = () => {
+      const rect = el.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0) {
+        setChartBoxSize({ w: Math.round(rect.width), h: Math.round(rect.height) });
+      }
+    };
+    updateSize();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(() => updateSize());
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
 
   useEffect(() => {
     return () => {
@@ -175,36 +217,83 @@ export const TopBar: React.FC<TopBarProps> = ({
     [stock.history, activeDays]
   );
 
-  // Normalized 1000x240 SVG coordinates (lines/area scale cleanly; labels use HTML overlays)
-  const SVG_W = 1000;
-  const SVG_H = 240;
+  const ohlcBars = useMemo(
+    () => ensureDailyOhlc(slicedBars, stock.currentPrice, stock.volatility),
+    [slicedBars, stock.currentPrice, stock.volatility]
+  );
+
+  const srLevels = useMemo(
+    () =>
+      showSupportResistance
+        ? computeSupportResistanceLevels(ohlcBars, stock.currentPrice)
+        : { resistances: [], supports: [] },
+    [ohlcBars, stock.currentPrice, showSupportResistance]
+  );
+
+  // Match SVG viewBox dimensions to rendered container pixels so candlesticks and labels stay crisp
+  const SVG_W = Math.max(320, chartBoxSize.w);
+  const SVG_H = Math.max(200, chartBoxSize.h);
   const PAD_L = 16;
-  const PAD_R = 115;
-  const PAD_T = 46;
+  const PAD_R = SVG_W < 640 ? 64 : 112;
+  const PAD_T = SVG_W < 640 ? 68 : 60;
   const PAD_B = 34;
-  const PLOT_W = SVG_W - PAD_L - PAD_R;
-  const PLOT_H = SVG_H - PAD_T - PAD_B;
+  const PLOT_W = Math.max(120, SVG_W - PAD_L - PAD_R);
+  const PLOT_H = Math.max(80, SVG_H - PAD_T - PAD_B);
 
   const chartGeom = useMemo(() => {
-    if (slicedBars.length === 0) return null;
-    const closes = slicedBars.map((b) => b.close);
-    const minVal = Math.min(...closes, stock.currentPrice);
-    const maxVal = Math.max(...closes, stock.currentPrice);
+    if (ohlcBars.length === 0) return null;
+
+    const valueCandidates: number[] = [stock.currentPrice];
+    for (const bar of ohlcBars) {
+      if (chartType === 'candlestick') {
+        valueCandidates.push(bar.low, bar.high);
+      } else {
+        valueCandidates.push(bar.close);
+      }
+    }
+    if (showSupportResistance) {
+      for (const r of srLevels.resistances) valueCandidates.push(r.price);
+      for (const s of srLevels.supports) valueCandidates.push(s.price);
+    }
+
+    const minVal = Math.min(...valueCandidates);
+    const maxVal = Math.max(...valueCandidates);
     const padSpan = (maxVal - minVal) * 0.1 || maxVal * 0.05 || 1;
     const yMin = Math.max(0, minVal - padSpan);
     const yMax = maxVal + padSpan;
     const ySpan = yMax - yMin || 1;
 
-    const points = slicedBars.map((bar, i) => {
+    const priceToY = (price: number) => PAD_T + PLOT_H - ((price - yMin) / ySpan) * PLOT_H;
+
+    const n = ohlcBars.length;
+    const slotW = PLOT_W / Math.max(n, 1);
+    const candleW = Math.max(1.6, Math.min(14, slotW * 0.66));
+    const candleInset = chartType === 'candlestick' ? Math.min(slotW * 0.5, 10) : 0;
+    const usableW = Math.max(1, PLOT_W - candleInset * 2);
+
+    const points = ohlcBars.map((bar, i) => {
       const x =
         PAD_L +
-        (slicedBars.length === 1 ? PLOT_W : (i / (slicedBars.length - 1)) * PLOT_W);
-      const y = PAD_T + PLOT_H - ((bar.close - yMin) / ySpan) * PLOT_H;
-      return { x, y, bar };
+        candleInset +
+        (n === 1 ? usableW / 2 : (i / (n - 1)) * usableW);
+      const y = priceToY(bar.close);
+      const yOpen = priceToY(bar.open);
+      const yHigh = priceToY(bar.high);
+      const yLow = priceToY(bar.low);
+      const yClose = y;
+      return {
+        x,
+        y,
+        yOpen,
+        yHigh,
+        yLow,
+        yClose,
+        isBullish: bar.close >= bar.open,
+        bar,
+      };
     });
 
     const lastPt = points[points.length - 1];
-    lastPt.y = PAD_T + PLOT_H - ((stock.currentPrice - yMin) / ySpan) * PLOT_H;
 
     const linePath = points
       .map((pt, idx) => `${idx === 0 ? 'M' : 'L'} ${pt.x.toFixed(1)} ${pt.y.toFixed(1)}`)
@@ -216,10 +305,44 @@ export const TopBar: React.FC<TopBarProps> = ({
       val: yMax - ratio * ySpan,
     }));
 
-    return { points, linePath, areaPath, lastPt, gridYs };
-  }, [slicedBars, stock.currentPrice]);
+    const resistanceLines = srLevels.resistances.map((lvl) => ({
+      ...lvl,
+      y: priceToY(lvl.price),
+    }));
+    const supportLines = srLevels.supports.map((lvl) => ({
+      ...lvl,
+      y: priceToY(lvl.price),
+    }));
 
-  const hoveredPoint = hoverIdx !== null && chartGeom ? chartGeom.points[hoverIdx] : null;
+    return {
+      points,
+      candleW,
+      slotW,
+      linePath,
+      areaPath,
+      lastPt,
+      gridYs,
+      resistanceLines,
+      supportLines,
+    };
+  }, [
+    ohlcBars,
+    stock.currentPrice,
+    chartType,
+    showSupportResistance,
+    srLevels,
+    SVG_W,
+    SVG_H,
+    PAD_R,
+    PAD_T,
+    PLOT_W,
+    PLOT_H,
+  ]);
+
+  const hoveredPoint =
+    hoverIdx !== null && chartGeom && chartGeom.points[hoverIdx]
+      ? chartGeom.points[hoverIdx]
+      : null;
   const isUp = stock.changePct >= 0;
 
   const handleCoverPointer = (clientX: number, rect: DOMRect) => {
@@ -236,9 +359,10 @@ export const TopBar: React.FC<TopBarProps> = ({
   return (
     <header className="bg-[#FFFCFD] border-b border-[#F2D8E1]">
       <div className="max-w-[1280px] mx-auto px-0 sm:px-6">
-        {/* Facebook Cover Photo = Interactive Stock Chart */}
+        {/* Facebook Cover Photo = Interactive Stock Chart (Line or Daily Candlestick + Support/Resistance) */}
         <div
-          className="relative w-full h-[225px] sm:h-[285px] lg:h-[325px] sm:rounded-b-3xl overflow-hidden border-b sm:border-x border-[#F2D8E1] bg-gradient-to-b from-[#FFFCFD] via-[#FDF4F7] to-[#FCEBF0]"
+          ref={coverChartRef}
+          className="relative w-full h-[245px] sm:h-[300px] lg:h-[335px] sm:rounded-b-3xl overflow-hidden border-b sm:border-x border-[#F2D8E1] bg-gradient-to-b from-[#FFFCFD] via-[#FDF4F7] to-[#FCEBF0]"
           onMouseMove={(e) => handleCoverPointer(e.clientX, e.currentTarget.getBoundingClientRect())}
           onMouseLeave={() => setHoverIdx(null)}
           onTouchMove={(e) => {
@@ -251,7 +375,6 @@ export const TopBar: React.FC<TopBarProps> = ({
             <>
               <svg
                 viewBox={`0 0 ${SVG_W} ${SVG_H}`}
-                preserveAspectRatio="none"
                 className="absolute inset-0 w-full h-full select-none pointer-events-none"
                 aria-label={`กราฟหน้าปกหุ้น ${stock.ticker}`}
               >
@@ -273,20 +396,94 @@ export const TopBar: React.FC<TopBarProps> = ({
                     stroke="#F0D2DD"
                     strokeDasharray="5 5"
                     strokeWidth="1"
-                    vectorEffect="non-scaling-stroke"
                   />
                 ))}
 
-                <path d={chartGeom.areaPath} fill="url(#chalipCoverGrad)" />
-                <path
-                  d={chartGeom.linePath}
-                  fill="none"
-                  stroke="#D14B7B"
-                  strokeWidth="2.6"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  vectorEffect="non-scaling-stroke"
-                />
+                {/* Auto Support & Resistance Horizontal Dashed Lines */}
+                {showSupportResistance &&
+                  chartGeom.resistanceLines.map((lvl, idx) => (
+                    <line
+                      key={`res-${idx}`}
+                      x1={PAD_L}
+                      y1={lvl.y}
+                      x2={PAD_L + PLOT_W}
+                      y2={lvl.y}
+                      stroke="#FB7185"
+                      strokeOpacity="0.82"
+                      strokeWidth="1.2"
+                      strokeDasharray="4 4"
+                    />
+                  ))}
+                {showSupportResistance &&
+                  chartGeom.supportLines.map((lvl, idx) => (
+                    <line
+                      key={`sup-${idx}`}
+                      x1={PAD_L}
+                      y1={lvl.y}
+                      x2={PAD_L + PLOT_W}
+                      y2={lvl.y}
+                      stroke="#34D399"
+                      strokeOpacity="0.85"
+                      strokeWidth="1.2"
+                      strokeDasharray="4 4"
+                    />
+                  ))}
+
+                {chartType === 'line' ? (
+                  <>
+                    <path d={chartGeom.areaPath} fill="url(#chalipCoverGrad)" />
+                    <path
+                      d={chartGeom.linePath}
+                      fill="none"
+                      stroke="#D14B7B"
+                      strokeWidth="2.5"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  </>
+                ) : (
+                  <g>
+                    {hoveredPoint && (
+                      <rect
+                        x={hoveredPoint.x - Math.max(chartGeom.candleW, 8) / 2}
+                        y={PAD_T}
+                        width={Math.max(chartGeom.candleW, 8)}
+                        height={PLOT_H}
+                        fill="#D14B7B"
+                        fillOpacity="0.07"
+                        rx="2"
+                      />
+                    )}
+                    {chartGeom.points.map((pt, idx) => {
+                      const color = pt.isBullish ? '#10B981' : '#F43F5E';
+                      const bodyTop = Math.min(pt.yOpen, pt.yClose);
+                      const bodyHeight = Math.max(1.8, Math.abs(pt.yClose - pt.yOpen));
+                      const isHovered = hoverIdx === idx;
+                      return (
+                        <g key={pt.bar.date}>
+                          <line
+                            x1={pt.x}
+                            x2={pt.x}
+                            y1={pt.yHigh}
+                            y2={pt.yLow}
+                            stroke={color}
+                            strokeWidth={isHovered ? 1.8 : chartGeom.points.length > 180 ? 1 : 1.3}
+                          />
+                          <rect
+                            x={pt.x - chartGeom.candleW / 2}
+                            y={bodyTop}
+                            width={chartGeom.candleW}
+                            height={bodyHeight}
+                            rx={chartGeom.candleW >= 4 ? 1 : 0}
+                            fill={color}
+                            stroke={isHovered ? '#33242A' : 'none'}
+                            strokeWidth={isHovered ? 0.8 : 0}
+                          />
+                        </g>
+                      );
+                    })}
+                  </g>
+                )}
 
                 {hoveredPoint && (
                   <line
@@ -295,12 +492,45 @@ export const TopBar: React.FC<TopBarProps> = ({
                     x2={hoveredPoint.x}
                     y2={PAD_T + PLOT_H}
                     stroke="#C73D6E"
-                    strokeWidth="1.2"
+                    strokeWidth="1.1"
                     strokeDasharray="3 3"
-                    vectorEffect="non-scaling-stroke"
                   />
                 )}
               </svg>
+
+              {/* Support & Resistance Clean Price Tags (keep clear of portrait & current price tag) */}
+              {showSupportResistance &&
+                chartGeom.resistanceLines.map((lvl, idx) => {
+                  const closeToCurrent = Math.abs(lvl.y - chartGeom.lastPt.y) < 22;
+                  return (
+                    <div
+                      key={`res-lbl-${idx}`}
+                      style={{
+                        top: `${(lvl.y / SVG_H) * 100}%`,
+                        right: `${PAD_R + (closeToCurrent ? 74 : 8)}px`,
+                      }}
+                      className="hidden sm:inline-flex items-center gap-1 -translate-y-1/2 absolute z-10 px-1.5 py-0.5 rounded-md bg-[#FFFCFD]/92 border border-[#FECDD3] text-[#E11D48] text-[10px] font-mono font-semibold shadow-2xs pointer-events-none whitespace-nowrap tabular-nums"
+                    >
+                      <span>แนวต้าน {formatPrice(lvl.price, stock.currency)}</span>
+                    </div>
+                  );
+                })}
+              {showSupportResistance &&
+                chartGeom.supportLines.map((lvl, idx) => {
+                  const closeToCurrent = Math.abs(lvl.y - chartGeom.lastPt.y) < 22;
+                  return (
+                    <div
+                      key={`sup-lbl-${idx}`}
+                      style={{
+                        top: `${(lvl.y / SVG_H) * 100}%`,
+                        right: `${PAD_R + (closeToCurrent ? 74 : 8)}px`,
+                      }}
+                      className="hidden sm:inline-flex items-center gap-1 -translate-y-1/2 absolute z-10 px-1.5 py-0.5 rounded-md bg-[#FFFCFD]/92 border border-[#A7F3D0] text-[#059669] text-[10px] font-mono font-semibold shadow-2xs pointer-events-none whitespace-nowrap tabular-nums"
+                    >
+                      <span>แนวรับ {formatPrice(lvl.price, stock.currency)}</span>
+                    </div>
+                  );
+                })}
 
               {/* Right-Side Grid Reference Prices */}
               {chartGeom.gridYs.map((g, idx) => (
@@ -327,44 +557,90 @@ export const TopBar: React.FC<TopBarProps> = ({
                 </div>
               </div>
 
-              {/* Hover Point Dot & Tooltip */}
+              {/* Hover Dot & Tooltip (OHLC details in Candlestick mode, Close in Line mode) */}
               {hoveredPoint && (
                 <>
+                  {chartType === 'line' && (
+                    <div
+                      style={{
+                        left: `${(hoveredPoint.x / SVG_W) * 100}%`,
+                        top: `${(hoveredPoint.y / SVG_H) * 100}%`,
+                      }}
+                      className="absolute -translate-x-1/2 -translate-y-1/2 w-3 h-3 rounded-full bg-[#FFFCFD] border-2 border-[#D14B7B] z-10 pointer-events-none"
+                    />
+                  )}
                   <div
                     style={{
-                      left: `${(hoveredPoint.x / SVG_W) * 100}%`,
-                      top: `${(hoveredPoint.y / SVG_H) * 100}%`,
+                      left: `${Math.min(74, Math.max(26, (hoveredPoint.x / SVG_W) * 100))}%`,
                     }}
-                    className="absolute -translate-x-1/2 -translate-y-1/2 w-3 h-3 rounded-full bg-[#FFFCFD] border-2 border-[#D14B7B] z-10 pointer-events-none"
-                  />
-                  <div
-                    style={{
-                      left: `${Math.min(78, Math.max(22, (hoveredPoint.x / SVG_W) * 100))}%`,
-                    }}
-                    className="absolute top-14 -translate-x-1/2 z-20 px-3 py-1.5 rounded-xl bg-[#FFFCFD]/95 border border-[#F0C2D3] shadow-sm text-[11px] font-mono text-[#33242A] whitespace-nowrap pointer-events-none tabular-nums"
+                    className="absolute top-14 sm:top-14 -translate-x-1/2 z-20 px-3 py-1.5 rounded-xl bg-[#FFFCFD]/96 border border-[#F0C2D3] shadow-sm text-[11px] font-mono text-[#33242A] whitespace-nowrap pointer-events-none tabular-nums"
                   >
-                    {formatThaiShortDate(hoveredPoint.bar.date)} ·{' '}
-                    <strong className="text-[#C73D6E]">
-                      {formatPrice(hoveredPoint.bar.close, stock.currency)}
-                    </strong>{' '}
-                    · {formatVolume(hoveredPoint.bar.volume)}
+                    {chartType === 'candlestick' ? (
+                      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
+                        <span className="font-semibold text-[#6B535D]">
+                          {formatThaiShortDate(hoveredPoint.bar.date)}
+                        </span>
+                        <span>
+                          เปิด{' '}
+                          <strong className="text-[#33242A]">
+                            {formatPrice(hoveredPoint.bar.open, stock.currency)}
+                          </strong>
+                        </span>
+                        <span>
+                          สูงสุด{' '}
+                          <strong className="text-[#059669]">
+                            {formatPrice(hoveredPoint.bar.high, stock.currency)}
+                          </strong>
+                        </span>
+                        <span>
+                          ต่ำสุด{' '}
+                          <strong className="text-[#E11D48]">
+                            {formatPrice(hoveredPoint.bar.low, stock.currency)}
+                          </strong>
+                        </span>
+                        <span>
+                          ปิด{' '}
+                          <strong
+                            className={
+                              hoveredPoint.isBullish ? 'text-[#059669]' : 'text-[#E11D48]'
+                            }
+                          >
+                            {formatPrice(hoveredPoint.bar.close, stock.currency)}
+                          </strong>
+                        </span>
+                        <span className="hidden md:inline text-[#8F747F]">
+                          · {formatVolume(hoveredPoint.bar.volume)}
+                        </span>
+                      </div>
+                    ) : (
+                      <>
+                        {formatThaiShortDate(hoveredPoint.bar.date)} ·{' '}
+                        <strong className="text-[#C73D6E]">
+                          {formatPrice(hoveredPoint.bar.close, stock.currency)}
+                        </strong>{' '}
+                        · {formatVolume(hoveredPoint.bar.volume)}
+                      </>
+                    )}
                   </div>
                 </>
               )}
 
               {/* Cover Bottom-Right Dates (kept clear of bottom-left Facebook portrait) */}
-              {slicedBars.length >= 2 && (
+              {ohlcBars.length >= 2 && (
                 <div className="hidden sm:flex items-center justify-between absolute bottom-2.5 left-[215px] lg:left-[235px] right-24 text-[11px] font-medium text-[#8F747F] pointer-events-none">
-                  <span>{formatThaiShortDate(slicedBars[0].date)}</span>
-                  <span>{formatThaiShortDate(slicedBars[Math.floor(slicedBars.length / 2)].date)}</span>
-                  <span>{formatThaiShortDate(slicedBars[slicedBars.length - 1].date)}</span>
+                  <span>{formatThaiShortDate(ohlcBars[0].date)}</span>
+                  <span>{formatThaiShortDate(ohlcBars[Math.floor(ohlcBars.length / 2)].date)}</span>
+                  <span>{formatThaiShortDate(ohlcBars[ohlcBars.length - 1].date)}</span>
                 </div>
               )}
             </>
           )}
 
-          {/* Cover Top Overlay: Selected Stock Ticker + Timeframe Switcher */}
-          <div className="relative z-20 flex items-center justify-between gap-2 px-3 sm:px-5 pt-3">
+          {/* Cover Top Overlay: Selected Stock Ticker + Chart Mode + S/R + Timeframe Switcher */}
+          <div
+            onMouseEnter={() => setHoverIdx(null)}
+            className="relative z-20 flex flex-wrap items-center justify-between gap-2 px-3 sm:px-5 pt-3"
+          >
             <button
               type="button"
               onClick={() => onChangeView('stocks')}
@@ -373,7 +649,7 @@ export const TopBar: React.FC<TopBarProps> = ({
               <span className="font-mono font-bold text-xs sm:text-sm text-[#33242A]">
                 {stock.ticker}
               </span>
-              <span className="hidden md:inline text-xs text-[#6B535D] truncate max-w-[160px]">
+              <span className="hidden md:inline text-xs text-[#6B535D] truncate max-w-[140px]">
                 {stock.name}
               </span>
               <span className="font-mono font-bold text-xs sm:text-sm text-[#C73D6E] tabular-nums">
@@ -397,8 +673,57 @@ export const TopBar: React.FC<TopBarProps> = ({
               </span>
             </button>
 
-            <div className="flex items-center gap-1.5 shrink-0">
-              <div className="hidden sm:inline-flex items-center gap-0.5 p-1 rounded-xl bg-[#FFFCFD]/92 backdrop-blur-xs border border-[#F0C2D3]">
+            <div className="flex flex-wrap items-center justify-end gap-1.5 ml-auto">
+              {/* Pill Toggle: Line vs Daily Candlestick */}
+              <div
+                role="group"
+                aria-label="รูปแบบกราฟ"
+                className="inline-flex items-center gap-0.5 p-0.5 rounded-full bg-[#FFFCFD]/94 backdrop-blur-xs border border-[#F0C2D3] shadow-2xs"
+              >
+                <button
+                  type="button"
+                  aria-pressed={chartType === 'line'}
+                  onClick={() => onChangeChartType('line')}
+                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                    chartType === 'line'
+                      ? 'bg-[#D14B7B] text-white shadow-2xs'
+                      : 'text-[#6B535D] hover:text-[#C73D6E]'
+                  }`}
+                >
+                  <LineChart className="w-3 h-3 shrink-0" />
+                  <span>กราฟเส้น</span>
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={chartType === 'candlestick'}
+                  onClick={() => onChangeChartType('candlestick')}
+                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                    chartType === 'candlestick'
+                      ? 'bg-[#D14B7B] text-white shadow-2xs'
+                      : 'text-[#6B535D] hover:text-[#C73D6E]'
+                  }`}
+                >
+                  <CandlestickChart className="w-3 h-3 shrink-0" />
+                  <span>แท่งเทียน</span>
+                </button>
+              </div>
+
+              {/* Auto Support & Resistance Toggle */}
+              <button
+                type="button"
+                aria-pressed={showSupportResistance}
+                onClick={onToggleSupportResistance}
+                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full border text-[11px] font-semibold backdrop-blur-xs transition-colors whitespace-nowrap cursor-pointer ${
+                  showSupportResistance
+                    ? 'bg-[#FDEAF1]/95 border-[#D14B7B] text-[#C73D6E] shadow-2xs'
+                    : 'bg-[#FFFCFD]/92 border-[#F0C2D3] text-[#8F747F] hover:text-[#C73D6E]'
+                }`}
+              >
+                <span>แนวรับ-แนวต้าน</span>
+              </button>
+
+              {/* Desktop Timeframe Strip: 1M .. All */}
+              <div className="hidden sm:inline-flex items-center gap-0.5 p-0.5 rounded-xl bg-[#FFFCFD]/94 backdrop-blur-xs border border-[#F0C2D3]">
                 {COVER_PRESETS.map((p) => {
                   const isActive = preset === p && customDays === null;
                   return (
@@ -406,7 +731,28 @@ export const TopBar: React.FC<TopBarProps> = ({
                       key={p}
                       type="button"
                       onClick={() => onSelectPreset(p)}
-                      className={`px-2 py-1 rounded-lg text-[11px] font-mono font-semibold transition-colors cursor-pointer ${
+                      className={`px-2 py-1 rounded-lg text-[11px] font-mono font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                        isActive
+                          ? 'bg-[#D14B7B] text-white'
+                          : 'text-[#6B535D] hover:text-[#C73D6E]'
+                      }`}
+                    >
+                      {p}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Compact Mobile Timeframe Strip */}
+              <div className="inline-flex sm:hidden items-center gap-0.5 p-0.5 rounded-xl bg-[#FFFCFD]/94 backdrop-blur-xs border border-[#F0C2D3]">
+                {MOBILE_COVER_PRESETS.map((p) => {
+                  const isActive = preset === p && customDays === null;
+                  return (
+                    <button
+                      key={p}
+                      type="button"
+                      onClick={() => onSelectPreset(p)}
+                      className={`px-1.5 py-1 rounded-lg text-[10px] font-mono font-semibold transition-colors whitespace-nowrap cursor-pointer ${
                         isActive
                           ? 'bg-[#D14B7B] text-white'
                           : 'text-[#6B535D] hover:text-[#C73D6E]'
@@ -423,7 +769,7 @@ export const TopBar: React.FC<TopBarProps> = ({
                 onClick={onRefreshQuote}
                 disabled={loadingTicker}
                 title="อัปเดตกราฟราคาล่าสุด"
-                className="w-8 h-8 rounded-xl bg-[#FFFCFD]/92 backdrop-blur-xs border border-[#F0C2D3] hover:border-[#D14B7B] text-[#6B535D] hover:text-[#C73D6E] flex items-center justify-center transition-colors cursor-pointer"
+                className="w-7 h-7 sm:w-8 sm:h-8 rounded-xl bg-[#FFFCFD]/92 backdrop-blur-xs border border-[#F0C2D3] hover:border-[#D14B7B] text-[#6B535D] hover:text-[#C73D6E] flex items-center justify-center transition-colors cursor-pointer"
               >
                 <RefreshCw className={`w-3.5 h-3.5 ${loadingTicker ? 'animate-spin' : ''}`} />
               </button>
@@ -449,18 +795,16 @@ export const TopBar: React.FC<TopBarProps> = ({
               <button
                 type="button"
                 onClick={() => onChangeView('stocks')}
-                className="flex items-center gap-2 text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D14B7B] rounded-lg"
+                className="flex items-center text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D14B7B] rounded-lg"
               >
-                <div className="w-6 h-6 sm:w-7 sm:h-7 rounded-lg bg-[#FDEAF1] border border-[#F0C2D3] flex items-center justify-center shrink-0 text-[#C73D6E]">
-                  <Radar className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-                </div>
                 <h1 className="text-lg sm:text-2xl lg:text-[26px] font-bold tracking-tight text-[#33242A] truncate">
                   Chalip Radar
                 </h1>
               </button>
 
               <p className="text-xs sm:text-sm text-[#6B535D] truncate">
-                Chali · {isAdmin ? 'โหมดเจ้าของ' : 'สาธารณะ (อ่านอย่างเดียว)'} · {currentViewLabel}
+                Chali · {isAdmin ? 'โหมดเจ้าของ · ' : ''}
+                {currentViewLabel}
               </p>
             </div>
           </div>

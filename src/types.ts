@@ -1,9 +1,25 @@
 export interface DailyBar {
   date: string; // YYYY-MM-DD
+  open?: number;
   close: number;
   high: number;
   low: number;
   volume: number;
+}
+
+export interface OhlcDailyBar {
+  date: string; // YYYY-MM-DD
+  open: number;
+  high: number;
+  low: number;
+  close: number;
+  volume: number;
+}
+
+export interface SupportResistanceLevel {
+  price: number;
+  type: 'resistance' | 'support';
+  strength: number;
 }
 
 export interface CompanyProfileThai {
@@ -33,8 +49,9 @@ export interface StockSeriesData extends StockMeta {
   peSource?: string | null;
 }
 
-export type TimeframePreset = '3M' | '6M' | '9M' | '1Y' | '2Y' | '3Y' | '4Y' | '5Y';
+export type TimeframePreset = '1M' | '3M' | '6M' | '9M' | '1Y' | '2Y' | '3Y' | '4Y' | '5Y' | 'All';
 export type CustomUnit = 'days' | 'months' | 'years';
+export type ChartDisplayType = 'line' | 'candlestick';
 
 export interface YearlyStat {
   year: number;

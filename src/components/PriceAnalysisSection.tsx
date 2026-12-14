@@ -1,6 +1,26 @@
 import React, { useMemo, useState } from 'react';
-import { Calendar, ArrowDownRight, ArrowUpRight, RefreshCw, Building2, Users, Sparkles, ChevronDown, ChevronUp, Table2, Gauge } from 'lucide-react';
-import type { AlertRule, CustomUnit, StockSeriesData, TimeframePreset } from '../types';
+import {
+  Calendar,
+  ArrowDownRight,
+  ArrowUpRight,
+  RefreshCw,
+  Building2,
+  Users,
+  Sparkles,
+  ChevronDown,
+  ChevronUp,
+  Table2,
+  Gauge,
+  LineChart,
+  CandlestickChart,
+} from 'lucide-react';
+import type {
+  AlertRule,
+  ChartDisplayType,
+  CustomUnit,
+  StockSeriesData,
+  TimeframePreset,
+} from '../types';
 import {
   KawaiiBrownBearMarker,
   KawaiiWhiteBearMarker,
@@ -10,8 +30,10 @@ import {
 import {
   PE_GAUGE_MAX,
   computePeriodSummary,
+  computeSupportResistanceLevels,
   computeYearlyBreakdown,
   customToDays,
+  ensureDailyOhlc,
   formatPeNumber,
   formatPrice,
   formatThaiShortDate,
@@ -28,12 +50,16 @@ interface PriceAnalysisSectionProps {
   customLabel: string;
   onSelectPreset: (p: TimeframePreset) => void;
   onApplyCustom: (days: number, label: string, clamped: boolean) => void;
+  chartType: ChartDisplayType;
+  onChangeChartType: (t: ChartDisplayType) => void;
+  showSupportResistance: boolean;
+  onToggleSupportResistance: () => void;
   onRefreshQuote: () => void;
   loading: boolean;
   tickerAlerts: AlertRule[];
 }
 
-const PRESETS: TimeframePreset[] = ['3M', '6M', '9M', '1Y', '2Y', '3Y', '4Y', '5Y'];
+const PRESETS: TimeframePreset[] = ['1M', '3M', '6M', '9M', '1Y', '2Y', '3Y', '4Y', '5Y', 'All'];
 
 export const PriceAnalysisSection: React.FC<PriceAnalysisSectionProps> = ({
   stock,
@@ -42,6 +68,10 @@ export const PriceAnalysisSection: React.FC<PriceAnalysisSectionProps> = ({
   customLabel,
   onSelectPreset,
   onApplyCustom,
+  chartType,
+  onChangeChartType,
+  showSupportResistance,
+  onToggleSupportResistance,
   onRefreshQuote,
   loading,
   tickerAlerts,
@@ -56,11 +86,22 @@ export const PriceAnalysisSection: React.FC<PriceAnalysisSectionProps> = ({
   const activeTimeLabel = customDays ? customLabel : preset ?? '1Y';
 
   const slicedBars = useMemo(() => sliceHistoryByDays(stock.history, activeDays), [stock.history, activeDays]);
-  const summary = useMemo(
-    () => computePeriodSummary(slicedBars, stock.currentPrice),
-    [slicedBars, stock.currentPrice]
+  const ohlcBars = useMemo(
+    () => ensureDailyOhlc(slicedBars, stock.currentPrice, stock.volatility),
+    [slicedBars, stock.currentPrice, stock.volatility]
   );
-  const yearlyRows = useMemo(() => computeYearlyBreakdown(slicedBars, 2026), [slicedBars]);
+  const srLevels = useMemo(
+    () =>
+      showSupportResistance
+        ? computeSupportResistanceLevels(ohlcBars, stock.currentPrice)
+        : { resistances: [], supports: [] },
+    [ohlcBars, stock.currentPrice, showSupportResistance]
+  );
+  const summary = useMemo(
+    () => computePeriodSummary(ohlcBars, stock.currentPrice),
+    [ohlcBars, stock.currentPrice]
+  );
+  const yearlyRows = useMemo(() => computeYearlyBreakdown(ohlcBars, 2026), [ohlcBars]);
 
   const handleCustomSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -168,6 +209,54 @@ export const PriceAnalysisSection: React.FC<PriceAnalysisSectionProps> = ({
               ) : (
                 <ChevronDown className="w-3.5 h-3.5 shrink-0" />
               )}
+            </button>
+
+            {/* Synced Chart Mode Pill Toggle */}
+            <div
+              role="group"
+              aria-label="สลับรูปแบบกราฟ"
+              className="inline-flex items-center gap-0.5 p-1 rounded-full bg-[#FCEBF0] border border-[#ECC7D4]"
+            >
+              <button
+                type="button"
+                aria-pressed={chartType === 'line'}
+                onClick={() => onChangeChartType('line')}
+                className={`inline-flex items-center gap-1.5 h-7 px-3 rounded-full text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  chartType === 'line'
+                    ? 'bg-[#D14B7B] text-white shadow-xs'
+                    : 'text-[#6B535D] hover:text-[#C73D6E]'
+                }`}
+              >
+                <LineChart className="w-3.5 h-3.5 shrink-0" />
+                <span>กราฟเส้น</span>
+              </button>
+              <button
+                type="button"
+                aria-pressed={chartType === 'candlestick'}
+                onClick={() => onChangeChartType('candlestick')}
+                className={`inline-flex items-center gap-1.5 h-7 px-3 rounded-full text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  chartType === 'candlestick'
+                    ? 'bg-[#D14B7B] text-white shadow-xs'
+                    : 'text-[#6B535D] hover:text-[#C73D6E]'
+                }`}
+              >
+                <CandlestickChart className="w-3.5 h-3.5 shrink-0" />
+                <span>แท่งเทียน</span>
+              </button>
+            </div>
+
+            {/* Synced Auto Support & Resistance Toggle */}
+            <button
+              type="button"
+              aria-pressed={showSupportResistance}
+              onClick={onToggleSupportResistance}
+              className={`inline-flex items-center gap-1.5 h-9 px-3 rounded-full text-xs font-semibold border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                showSupportResistance
+                  ? 'bg-[#FDEAF1] text-[#C73D6E] border-[#D14B7B] shadow-2xs'
+                  : 'bg-[#FCEBF0] text-[#8F747F] border-[#ECC7D4] hover:border-[#D14B7B] hover:text-[#C73D6E]'
+              }`}
+            >
+              <span>แนวรับ-แนวต้าน</span>
             </button>
 
             <div className="flex flex-wrap items-center gap-1 p-1 bg-[#FCEBF0] border border-[#F2D8E1] rounded-xl">
@@ -352,6 +441,37 @@ export const PriceAnalysisSection: React.FC<PriceAnalysisSectionProps> = ({
             </div>
           </div>
         </div>
+
+        {/* Auto Support & Resistance Readout Strip */}
+        {showSupportResistance &&
+          (srLevels.resistances.length > 0 || srLevels.supports.length > 0) && (
+            <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-2.5 rounded-xl bg-[#FDF0F4] border border-[#F2D8E1] text-xs">
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                <span className="font-semibold text-[#6B535D]">
+                  แนวรับ-แนวต้านอัตโนมัติ ({activeTimeLabel}):
+                </span>
+                {srLevels.resistances.length > 0 && (
+                  <span className="font-mono font-semibold text-[#E11D48] tabular-nums">
+                    แนวต้าน{' '}
+                    {srLevels.resistances
+                      .map((r) => formatPrice(r.price, stock.currency))
+                      .join(' / ')}
+                  </span>
+                )}
+                {srLevels.supports.length > 0 && (
+                  <span className="font-mono font-semibold text-[#059669] tabular-nums">
+                    แนวรับ{' '}
+                    {srLevels.supports
+                      .map((s) => formatPrice(s.price, stock.currency))
+                      .join(' / ')}
+                  </span>
+                )}
+              </div>
+              <span className="text-[11px] text-[#8F747F]">
+                อัปเดตตามหุ้นและช่วงเวลาที่เลือก
+              </span>
+            </div>
+          )}
 
         {/* Single-Stock P/E Summary Strip */}
         <div

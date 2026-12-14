@@ -1867,6 +1867,7 @@ async function startServer() {
             timestamp?: number[];
             indicators?: {
               quote?: Array<{
+                open?: Array<number | null>;
                 close?: Array<number | null>;
                 high?: Array<number | null>;
                 low?: Array<number | null>;
@@ -1890,16 +1891,33 @@ async function startServer() {
         return;
       }
 
-      const history: Array<{ date: string; close: number; high: number; low: number; volume: number }> = [];
+      const history: Array<{
+        date: string;
+        open?: number;
+        close: number;
+        high: number;
+        low: number;
+        volume: number;
+      }> = [];
       for (let i = 0; i < timestamps.length; i++) {
         const close = quote.close[i];
         if (typeof close !== 'number' || !Number.isFinite(close) || close <= 0) continue;
-        const high = typeof quote.high?.[i] === 'number' && Number.isFinite(quote.high[i]!) ? quote.high[i]! : close;
-        const low = typeof quote.low?.[i] === 'number' && Number.isFinite(quote.low[i]!) ? quote.low[i]! : close;
+        const rawOpen = quote.open?.[i];
+        const open =
+          typeof rawOpen === 'number' && Number.isFinite(rawOpen) && rawOpen > 0
+            ? rawOpen
+            : undefined;
+        const rawHigh =
+          typeof quote.high?.[i] === 'number' && Number.isFinite(quote.high[i]!) ? quote.high[i]! : close;
+        const rawLow =
+          typeof quote.low?.[i] === 'number' && Number.isFinite(quote.low[i]!) ? quote.low[i]! : close;
+        const high = open !== undefined ? Math.max(rawHigh, open, close) : Math.max(rawHigh, close);
+        const low = open !== undefined ? Math.min(rawLow, open, close) : Math.min(rawLow, close);
         const volume = typeof quote.volume?.[i] === 'number' && Number.isFinite(quote.volume[i]!) ? quote.volume[i]! : 0;
         const d = new Date(timestamps[i] * 1000).toISOString().slice(0, 10);
         history.push({
           date: d,
+          ...(open !== undefined ? { open: Number(open.toFixed(2)) } : {}),
           close: Number(close.toFixed(2)),
           high: Number(high.toFixed(2)),
           low: Number(low.toFixed(2)),

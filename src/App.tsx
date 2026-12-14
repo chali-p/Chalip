@@ -22,6 +22,7 @@ import {
 import type {
   AlertRule,
   AppView,
+  ChartDisplayType,
   LiveNotificationItem,
   LiveQuoteSummary,
   NotificationHistoryItem,
@@ -61,10 +62,12 @@ export default function App() {
   const [stockData, setStockData] = useState<StockSeriesData>(() => buildFallbackStockData('NVDA'));
   const [loadingTicker, setLoadingTicker] = useState<boolean>(false);
 
-  // Timeframe State
+  // Timeframe & Chart Mode State (synced between Top Cover Chart & Analysis Panel)
   const [preset, setPreset] = useState<TimeframePreset | null>('1Y');
   const [customDays, setCustomDays] = useState<number | null>(null);
   const [customLabel, setCustomLabel] = useState<string>('1Y');
+  const [chartType, setChartType] = useState<ChartDisplayType>('line');
+  const [showSupportResistance, setShowSupportResistance] = useState<boolean>(true);
 
   // Admin & Config State (HttpOnly cookie + in-memory token so edits/reloads never log you out)
   const [adminToken, setAdminToken] = useState<string | null>(null);
@@ -291,6 +294,18 @@ export default function App() {
 
   const activeDays = customDays ?? presetToDays(preset ?? '1Y');
   const activeTimeLabel = customDays ? customLabel : preset ?? '1Y';
+
+  const handleChangeChartType = useCallback(
+    (nextType: ChartDisplayType) => {
+      setChartType(nextType);
+      if (nextType === 'candlestick' && activeDays >= 365) {
+        setPreset('3M');
+        setCustomDays(null);
+      }
+    },
+    [activeDays]
+  );
+
   const periodBounds = useMemo(() => {
     const sliced = sliceHistoryByDays(stockData.history, activeDays);
     return computePeriodSummary(sliced, stockData.currentPrice);
@@ -673,6 +688,10 @@ export default function App() {
           setPreset(p);
           setCustomDays(null);
         }}
+        chartType={chartType}
+        onChangeChartType={handleChangeChartType}
+        showSupportResistance={showSupportResistance}
+        onToggleSupportResistance={() => setShowSupportResistance((prev) => !prev)}
         onRefreshQuote={() => loadTicker(stockData.ticker)}
         loadingTicker={loadingTicker}
       />
@@ -738,6 +757,10 @@ export default function App() {
               onRefreshQuote={() => loadTicker(stockData.ticker)}
               loading={loadingTicker}
               tickerAlerts={tickerAlerts}
+              chartType={chartType}
+              onChangeChartType={handleChangeChartType}
+              showSupportResistance={showSupportResistance}
+              onToggleSupportResistance={() => setShowSupportResistance((prev) => !prev)}
             />
 
             <LineAlertsPanel
