@@ -19,12 +19,12 @@ import { formatPrice, isAlertTriggered } from '../utils/stockCalculations';
 interface DashboardOverviewProps {
   isAdmin: boolean;
   lineConfigured: boolean;
-  sheetConfigured: boolean;
   alerts: AlertRule[];
   tasks: TaskRadarItem[];
   notificationHistory: NotificationHistoryItem[];
   onTestLine: () => Promise<void>;
   onOpenUnlock: () => void;
+  onOpenQrModal?: () => void;
   onChangeView: (view: AppView) => void;
   dailyQrPasscode?: string;
   dailyQrDate?: string;
@@ -33,12 +33,12 @@ interface DashboardOverviewProps {
 export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
   isAdmin,
   lineConfigured,
-  sheetConfigured,
   alerts,
   tasks,
   notificationHistory,
   onTestLine,
   onOpenUnlock,
+  onOpenQrModal,
   onChangeView,
   dailyQrPasscode,
   dailyQrDate,
@@ -78,18 +78,18 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
 
   return (
     <section className="space-y-6">
-      {/* Pastel Hero Overview Card */}
-      <div className="bg-gradient-to-r from-[#FFF0F6] via-[#F2FBF7] to-[#EFF7FE] border border-[#ECCFD9] rounded-2xl p-5 sm:p-7 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+      {/* Japanese Sakura Washi Minimalist Hero Overview Card */}
+      <div className="bg-gradient-to-r from-[#FDE6EE] via-[#FDF0F5] to-[#F7ECF2] border border-[#F0C2D3] rounded-2xl p-5 sm:p-7 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
         <div className="space-y-2 max-w-2xl">
-          <div className="inline-flex items-center gap-2 text-xs font-semibold text-[#B53866]">
-            <Radar className="w-4 h-4" />
+          <div className="inline-flex items-center gap-2 text-xs font-semibold text-[#C73D6E]">
+            <Radar className="w-4 h-4 shrink-0" />
             <span>ระบบเรดาร์อัจฉริยะส่วนตัว · บอท chalip</span>
           </div>
-          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#36222B] text-balance">
+          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#33242A] text-balance">
             ภาพรวม Chalip Radar
           </h1>
-          <p className="text-sm text-[#5C4450] leading-relaxed">
-            ตรวจจับเป้าหมายราคาหุ้นในพอร์ตและแจ้งเตือนตารางงานสำคัญอัตโนมัติ ลดงานซ้ำซ้อนด้วยโทนสีพาสเทลสบายตา พร้อมเชื่อมต่อ LINE Messaging API และ Google Sheets
+          <p className="text-sm text-[#6B535D] leading-relaxed">
+            ตรวจจับเป้าหมายราคาหุ้นในพอร์ตและแจ้งเตือนตารางงานสำคัญอัตโนมัติ ในบรรยากาศซากุระพาสเทลญี่ปุ่นมินิมอลสบายตา พร้อมเชื่อมต่อ LINE Messaging API
           </p>
         </div>
 
@@ -98,13 +98,15 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
             type="button"
             onClick={handleTestClick}
             disabled={testingLine}
-            className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-[#B53866] hover:bg-[#9E2E58] disabled:opacity-60 text-white text-sm font-semibold shadow-sm transition-colors cursor-pointer whitespace-nowrap"
+            className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-[#D14B7B] hover:bg-[#BA3B69] disabled:opacity-60 text-white text-sm font-semibold shadow-xs transition-colors cursor-pointer whitespace-nowrap"
           >
             {isAdmin ? <Send className="w-4 h-4" /> : <Lock className="w-4 h-4" />}
             <span>
               {testingLine
                 ? 'กำลังส่งทดสอบเข้า LINE...'
-                : 'ทดสอบส่งแจ้งเตือนเข้า LINE (Test LINE Notification)'}
+                : isAdmin
+                ? 'ทดสอบส่งแจ้งเตือนเข้า LINE (Test LINE Notification)'
+                : 'ทดสอบส่ง LINE (ล็อกเฉพาะเจ้าของ)'}
             </span>
           </button>
         </div>
@@ -114,8 +116,8 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
         <div
           className={`flex items-center gap-2.5 px-4 py-3 rounded-xl border text-sm ${
             testResult.type === 'ok'
-              ? 'bg-[#ECFDF5] border-[#A7F3D0] text-[#065F46]'
-              : 'bg-[#FFF1F2] border-[#FECDD3] text-[#BE123C]'
+              ? 'bg-[#EEF5F0] border-[#C5DEC9] text-[#356349]'
+              : 'bg-[#FCEEEF] border-[#ECC5CC] text-[#9E3B4D]'
           }`}
         >
           {testResult.type === 'ok' ? (
@@ -127,73 +129,71 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
         </div>
       )}
 
-      {/* 4 Pastel Summary Cards */}
+      {/* 4 Japanese Sakura Pastel Summary Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        {/* Watchlist Radar Card (Pastel Pink) */}
-        <div className="bg-white border border-[#F2DAE3] rounded-2xl p-5 space-y-3">
+        {/* Watchlist Radar Card (Sakura) */}
+        <div className="bg-[#FFFCFD] border border-[#F2D8E1] rounded-2xl p-5 space-y-3">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-[#8C6474]">Watchlist Radar</span>
-            <div className="w-8 h-8 rounded-lg bg-[#FCE7F0] text-[#B53866] flex items-center justify-center">
+            <span className="text-xs font-semibold text-[#8F747F]">Watchlist Radar</span>
+            <div className="w-8 h-8 rounded-lg bg-[#FDEAF1] text-[#C73D6E] flex items-center justify-center">
               <TrendingUp className="w-4 h-4" />
             </div>
           </div>
-          <div className="text-2xl font-bold font-mono text-[#36222B] tabular-nums">
-            {isAdmin ? `${activeWatchlistCount} รายการ` : 'โหมดส่วนตัว'}
+          <div className="text-2xl font-bold font-mono text-[#33242A] tabular-nums">
+            {activeWatchlistCount} รายการ
           </div>
-          <div className="text-xs text-[#6F4C5B]">
-            {isAdmin
-              ? triggeredWatchlistCount > 0
-                ? `ถึงเป้าหมายแล้ว ${triggeredWatchlistCount} รายการ`
-                : 'กำลังส่องราคาตามเงื่อนไข'
-              : 'ปลดล็อกเจ้าของเพื่อดูรายการที่ตั้งไว้'}
+          <div className="text-xs text-[#6B535D]">
+            {triggeredWatchlistCount > 0
+              ? `ถึงเป้าหมายแล้ว ${triggeredWatchlistCount} รายการ`
+              : 'กำลังส่องราคาตามเงื่อนไข'}
           </div>
         </div>
 
-        {/* Task & Schedule Radar Card (Pastel Mint) */}
-        <div className="bg-white border border-[#CBECE0] rounded-2xl p-5 space-y-3">
+        {/* Task & Schedule Radar Card (Matcha Sage) */}
+        <div className="bg-[#FFFCFD] border border-[#D4E3D6] rounded-2xl p-5 space-y-3">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-[#4B7A69]">Task &amp; Schedule Radar</span>
-            <div className="w-8 h-8 rounded-lg bg-[#DCFCE7] text-[#15803D] flex items-center justify-center">
+            <span className="text-xs font-semibold text-[#4F755F]">Task &amp; Schedule Radar</span>
+            <div className="w-8 h-8 rounded-lg bg-[#EEF5F0] text-[#356349] flex items-center justify-center">
               <CalendarClock className="w-4 h-4" />
             </div>
           </div>
-          <div className="text-2xl font-bold font-mono text-[#234338] tabular-nums">
-            {isAdmin ? `${activeTasksCount} งาน` : 'โหมดส่วนตัว'}
+          <div className="text-2xl font-bold font-mono text-[#33242A] tabular-nums">
+            {activeTasksCount} งาน
           </div>
-          <div className="text-xs text-[#4B7A69]">
-            {isAdmin ? 'กำหนดการและตารางนัดหมายที่เปิดเตือน' : 'ปลดล็อกเพื่อจัดการตารางงานของคุณ'}
+          <div className="text-xs text-[#4F755F]">
+            กำหนดการและตารางนัดหมายที่เปิดเตือน
           </div>
         </div>
 
-        {/* LINE Bot Connection Card (Pastel Blue) */}
-        <div className="bg-white border border-[#CAE3F7] rounded-2xl p-5 space-y-3">
+        {/* LINE Bot Connection Card (Asagi Misty Sky) */}
+        <div className="bg-[#FFFCFD] border border-[#D3DFE8] rounded-2xl p-5 space-y-3">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-[#466E8C]">LINE บอท chalip</span>
-            <div className="w-8 h-8 rounded-lg bg-[#E0F2FE] text-[#0369A1] flex items-center justify-center">
+            <span className="text-xs font-semibold text-[#4F738A]">LINE บอท chalip</span>
+            <div className="w-8 h-8 rounded-lg bg-[#EDF3F7] text-[#3E6278] flex items-center justify-center">
               <Activity className="w-4 h-4" />
             </div>
           </div>
-          <div className="text-lg font-bold text-[#1E3A4C]">
+          <div className="text-lg font-bold text-[#33242A]">
             {lineConfigured ? 'พร้อมแจ้งเตือน LINE' : 'รอตั้งค่า Token'}
           </div>
-          <div className="text-xs text-[#466E8C]">
+          <div className="text-xs text-[#4F738A]">
             {lineConfigured ? 'เชื่อมต่อ LINE Messaging API แล้ว' : 'กรอก Token ได้ในหน้าตั้งค่าเจ้าของ'}
           </div>
         </div>
 
-        {/* Storage Mode Card (Pastel Cream) */}
-        <div className="bg-[#FFFDF6] border border-[#EFE2C6] rounded-2xl p-5 space-y-3">
+        {/* Storage Mode Card (Sakura Peach) */}
+        <div className="bg-[#FFFCFD] border border-[#F2D8E1] rounded-2xl p-5 space-y-3">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-[#7A6848]">การจัดเก็บข้อมูล</span>
-            <div className="w-8 h-8 rounded-lg bg-[#FEF3C7] text-[#B45309] flex items-center justify-center">
+            <span className="text-xs font-semibold text-[#B55475]">การจัดเก็บข้อมูล</span>
+            <div className="w-8 h-8 rounded-lg bg-[#FCEEF3] text-[#C73D6E] flex items-center justify-center">
               <Database className="w-4 h-4" />
             </div>
           </div>
-          <div className="text-lg font-bold text-[#473B27]">
-            {sheetConfigured ? 'Google Sheets + Local' : 'โหมดทำงานในเครื่อง'}
+          <div className="text-lg font-bold text-[#33242A]">
+            โหมดทำงานในเครื่อง
           </div>
-          <div className="text-xs text-[#7A6848]">
-            {sheetConfigured ? 'เชื่อมต่อ Web App URL แล้ว' : 'พร้อมใช้งานทันทีด้วยข้อมูลสำรองในเครื่อง'}
+          <div className="text-xs text-[#8F747F]">
+            บันทึกเรดาร์และการตั้งค่าไว้ในเครื่องอย่างปลอดภัย
           </div>
         </div>
       </div>
@@ -201,20 +201,20 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
       {/* Quick Actions & Recent Notification History */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* Active Radar Snapshot / Quick Actions */}
-        <div className="lg:col-span-5 bg-white border border-[#F2DAE3] rounded-2xl p-5 sm:p-6 space-y-4">
-          <h2 className="text-base font-bold text-[#36222B]">ทางลัดจัดการระบบเรดาร์</h2>
+        <div className="lg:col-span-5 bg-[#FFFCFD] border border-[#F2D8E1] rounded-2xl p-5 sm:p-6 space-y-4">
+          <h2 className="text-base font-bold text-[#33242A]">ทางลัดจัดการระบบเรดาร์</h2>
 
           {isAdmin && dailyQrPasscode && (
-            <div className="p-3.5 rounded-xl bg-[#FFF4F8] border border-[#F0CFE0] flex items-center justify-between gap-3">
+            <div className="p-3.5 rounded-xl bg-[#FDEAF1] border border-[#F0C2D3] flex items-center justify-between gap-3">
               <div className="flex items-center gap-3 min-w-0">
-                <div className="w-10 h-10 rounded-xl bg-white border border-[#ECC8D6] flex items-center justify-center text-[#B53866] shrink-0">
+                <div className="w-10 h-10 rounded-xl bg-[#FFFCFD] border border-[#F0C2D3] flex items-center justify-center text-[#C73D6E] shrink-0">
                   <QrCode className="w-5 h-5" />
                 </div>
                 <div className="min-w-0">
-                  <div className="text-[11px] font-medium text-[#7A5967]">
+                  <div className="text-[11px] font-medium text-[#6B535D]">
                     รหัสเปิด QR LINE วันนี้ ({dailyQrDate})
                   </div>
-                  <div className="text-lg font-bold font-mono tracking-[0.2em] text-[#B53866] tabular-nums">
+                  <div className="text-lg font-bold font-mono tracking-[0.2em] text-[#C73D6E] tabular-nums">
                     {dailyQrPasscode}
                   </div>
                 </div>
@@ -226,7 +226,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
                   setCopiedDaily(true);
                   window.setTimeout(() => setCopiedDaily(false), 1600);
                 }}
-                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-white border border-[#ECCAD7] hover:border-[#B53866] text-xs font-semibold text-[#B53866] shrink-0 cursor-pointer"
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#FFFCFD] border border-[#F0C2D3] hover:border-[#D14B7B] text-xs font-semibold text-[#C73D6E] shrink-0 cursor-pointer"
               >
                 <Copy className="w-3.5 h-3.5" />
                 <span>{copiedDaily ? 'คัดลอกแล้ว' : 'คัดลอก'}</span>
@@ -238,105 +238,115 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
             <button
               type="button"
               onClick={() => onChangeView('stocks')}
-              className="w-full flex items-center justify-between p-3.5 rounded-xl bg-[#FFF6F9] hover:bg-[#FCECF2] border border-[#F2DAE3] text-left transition-colors cursor-pointer"
+              className="w-full flex items-center justify-between p-3.5 rounded-xl bg-[#FDEAF1] hover:bg-[#FAD9E5] border border-[#F0C2D3] text-left transition-colors cursor-pointer"
             >
               <div>
-                <div className="text-sm font-bold text-[#36222B]">ส่องหุ้น Top 50 ตลาดโลก &amp; สหรัฐฯ</div>
-                <div className="text-xs text-[#7A5967] mt-0.5">
+                <div className="text-sm font-bold text-[#33242A]">ส่องหุ้น Top 50 ตลาดโลก &amp; สหรัฐฯ</div>
+                <div className="text-xs text-[#6B535D] mt-0.5">
                   ดูกราฟราคา ตารางรายปีถึง 2026 และจุดมาร์กราคาปัจจุบัน
                 </div>
               </div>
-              <ArrowRight className="w-4 h-4 text-[#B53866] shrink-0" />
+              <ArrowRight className="w-4 h-4 text-[#C73D6E] shrink-0" />
             </button>
 
             <button
               type="button"
               onClick={() => onChangeView('manage')}
-              className="w-full flex items-center justify-between p-3.5 rounded-xl bg-[#F2FBF7] hover:bg-[#E4F7EE] border border-[#CBECE0] text-left transition-colors cursor-pointer"
+              className="w-full flex items-center justify-between p-3.5 rounded-xl bg-[#EEF5F0] hover:bg-[#E2EFE5] border border-[#C5DEC9] text-left transition-colors cursor-pointer"
             >
               <div>
-                <div className="text-sm font-bold text-[#234338]">จัดการรายการ Watchlist &amp; ตารางงาน</div>
-                <div className="text-xs text-[#4B7A69] mt-0.5">
-                  เพิ่ม แก้ไข เปิด-ปิด หรือกดส่งแจ้งเตือนเข้า LINE ทันที
+                <div className="text-sm font-bold text-[#33242A]">ดูรายการ Watchlist &amp; ตารางงาน</div>
+                <div className="text-xs text-[#4F755F] mt-0.5">
+                  {isAdmin
+                    ? 'เพิ่ม แก้ไข เปิด-ปิด หรือกดส่งแจ้งเตือนเข้า LINE ทันที'
+                    : 'เปิดดูรายการหุ้นและตารางงานแบบสาธารณะ (ล็อกการแก้ไข)'}
                 </div>
               </div>
-              <ArrowRight className="w-4 h-4 text-[#15803D] shrink-0" />
+              <ArrowRight className="w-4 h-4 text-[#356349] shrink-0" />
             </button>
+
+            {onOpenQrModal && (
+              <button
+                type="button"
+                onClick={onOpenQrModal}
+                className="w-full flex items-center justify-between p-3.5 rounded-xl bg-[#FDEAF1] hover:bg-[#FAD9E5] border border-[#F0C2D3] text-left transition-colors cursor-pointer"
+              >
+                <div>
+                  <div className="text-sm font-bold text-[#33242A] flex items-center gap-1.5">
+                    <span>ติดต่อ Chalip (QR LINE)</span>
+                    <Lock className="w-3.5 h-3.5 text-[#C73D6E]" />
+                  </div>
+                  <div className="text-xs text-[#6B535D] mt-0.5">
+                    ล็อกด้วยรหัสประจำวัน กรอกรหัสที่ได้รับเพื่อสแกนติดต่อค่ะ
+                  </div>
+                </div>
+                <QrCode className="w-4 h-4 text-[#C73D6E] shrink-0" />
+              </button>
+            )}
 
             <button
               type="button"
               onClick={() => (isAdmin ? onChangeView('settings') : onOpenUnlock())}
-              className="w-full flex items-center justify-between p-3.5 rounded-xl bg-[#F2F8FD] hover:bg-[#E5F1FB] border border-[#CAE3F7] text-left transition-colors cursor-pointer"
+              className="w-full flex items-center justify-between p-3.5 rounded-xl bg-[#EDF3F7] hover:bg-[#E1EBF2] border border-[#C8DAE6] text-left transition-colors cursor-pointer"
             >
               <div>
-                <div className="text-sm font-bold text-[#1E3A4C]">ตั้งค่าการเชื่อมต่อ LINE &amp; Google Sheets</div>
-                <div className="text-xs text-[#466E8C] mt-0.5">
-                  ตรวจสอบ LINE_USER_ID, Token และ Google Apps Script URL
+                <div className="text-sm font-bold text-[#33242A] flex items-center gap-1.5">
+                  <span>ตั้งค่า LINE &amp; โหมดเจ้าของ</span>
+                  {!isAdmin && <Lock className="w-3.5 h-3.5 text-[#4F738A]" />}
+                </div>
+                <div className="text-xs text-[#4F738A] mt-0.5">
+                  {isAdmin
+                    ? 'ตรวจสอบ LINE_USER_ID, Token และตั้งค่าปลดล็อก 1 คลิก'
+                    : 'ล็อกไว้สำหรับเจ้าของแอปเท่านั้น (ไม่สามารถแก้ไขได้)'}
                 </div>
               </div>
-              <ArrowRight className="w-4 h-4 text-[#0369A1] shrink-0" />
+              <ArrowRight className="w-4 h-4 text-[#3E6278] shrink-0" />
             </button>
           </div>
         </div>
 
         {/* Recent Notification History */}
-        <div className="lg:col-span-7 bg-white border border-[#F2DAE3] rounded-2xl p-5 sm:p-6 space-y-4">
-          <div className="flex items-center justify-between gap-2 pb-3 border-b border-[#F6E6EC]">
+        <div className="lg:col-span-7 bg-[#FFFCFD] border border-[#F2D8E1] rounded-2xl p-5 sm:p-6 space-y-4">
+          <div className="flex items-center justify-between gap-2 pb-3 border-b border-[#F5E2E9]">
             <div>
-              <h2 className="text-base font-bold text-[#36222B]">ประวัติการแจ้งเตือนล่าสุด</h2>
-              <p className="text-xs text-[#7A5967] mt-0.5">
+              <h2 className="text-base font-bold text-[#33242A]">ประวัติการแจ้งเตือนล่าสุด</h2>
+              <p className="text-xs text-[#6B535D] mt-0.5">
                 บันทึกการส่งแจ้งเตือนเข้า LINE บอท chalip และการทดสอบระบบ
               </p>
             </div>
-            {isAdmin && (
-              <span className="text-xs font-mono text-[#8C6474] tabular-nums">
-                {notificationHistory.length} รายการ
-              </span>
-            )}
+            <span className="text-xs font-mono text-[#8F747F] tabular-nums">
+              {notificationHistory.length} รายการ
+            </span>
           </div>
 
-          {!isAdmin ? (
-            <div className="py-8 text-center space-y-3 bg-[#FFFDFB] rounded-xl border border-[#F5E3EA]">
-              <p className="text-sm text-[#6F4C5B]">
-                ประวัติการแจ้งเตือนเข้า LINE ส่วนตัวแสดงเฉพาะเมื่อปลดล็อกโหมดเจ้าของแอปค่ะ
-              </p>
-              <button
-                type="button"
-                onClick={onOpenUnlock}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#B53866] text-white text-xs font-semibold cursor-pointer"
-              >
-                <Lock className="w-3.5 h-3.5" />
-                <span>ปลดล็อกด้วยรหัสลับ</span>
-              </button>
-            </div>
-          ) : notificationHistory.length === 0 ? (
-            <div className="py-8 text-center text-sm text-[#8C6474] bg-[#FFFDFB] rounded-xl border border-[#F5E3EA]">
-              ยังไม่มีประวัติการแจ้งเตือน ลองกดปุ่ม &ldquo;ทดสอบส่งแจ้งเตือนเข้า LINE&rdquo; ด้านบนได้เลยค่ะ
+          {notificationHistory.length === 0 ? (
+            <div className="py-8 text-center text-sm text-[#8F747F] bg-[#FDF0F4] rounded-xl border border-[#F2D8E1]">
+              ยังไม่มีประวัติการแจ้งเตือนล่าสุดค่ะ
             </div>
           ) : (
             <div className="space-y-2.5 max-h-[260px] overflow-y-auto pr-1">
               {notificationHistory.slice(0, 8).map((item) => (
                 <div
                   key={item.id}
-                  className="flex items-start justify-between gap-3 p-3 rounded-xl bg-[#FFFDFB] border border-[#F3DCE4] text-xs"
+                  className="flex items-start justify-between gap-3 p-3 rounded-xl bg-[#FDF0F4] border border-[#F2D8E1] text-xs"
                 >
                   <div className="space-y-0.5 min-w-0">
-                    <div className="font-semibold text-[#36222B]">{item.title}</div>
-                    <p className="text-[#6F4C5B] truncate">{item.message}</p>
+                    <div className="font-semibold text-[#33242A]">{item.title}</div>
+                    <p className="text-[#6B535D] truncate">{item.message}</p>
                   </div>
                   <div className="text-right shrink-0 space-y-0.5">
                     <div
                       className={`font-semibold ${
                         item.status === 'sent'
-                          ? 'text-[#15803D]'
+                          ? 'text-[#356349]'
                           : item.status === 'failed'
-                          ? 'text-[#BE123C]'
-                          : 'text-[#0369A1]'
+                          ? 'text-[#9E3B4D]'
+                          : 'text-[#3E6278]'
                       }`}
                     >
                       {item.status === 'sent' ? 'ส่งเข้า LINE สำเร็จ' : item.status === 'failed' ? 'ส่งไม่สำเร็จ' : 'บันทึกในเครื่อง'}
                     </div>
-                    <div className="text-[11px] text-[#8C6474] font-mono tabular-nums">
+                    <div className="text-[11px] text-[#8F747F] font-mono tabular-nums">
                       {new Date(item.createdAt).toLocaleTimeString('th-TH', {
                         hour: '2-digit',
                         minute: '2-digit',
@@ -348,10 +358,10 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
             </div>
           )}
 
-          {/* Quick Preview of Watchlist if Admin */}
-          {isAdmin && alerts.length > 0 && (
-            <div className="pt-2 border-t border-[#F6E6EC] flex flex-wrap items-center gap-3 text-xs text-[#6F4C5B]">
-              <span className="font-semibold text-[#36222B]">เรดาร์หุ้นล่าสุด:</span>
+          {/* Quick Preview of Watchlist */}
+          {alerts.length > 0 && (
+            <div className="pt-2 border-t border-[#F5E2E9] flex flex-wrap items-center gap-3 text-xs text-[#6B535D]">
+              <span className="font-semibold text-[#33242A]">เรดาร์หุ้นล่าสุด:</span>
               {alerts.slice(0, 3).map((a) => (
                 <span key={a.id} className="font-mono">
                   {a.ticker} ({formatPrice(a.targetPrice, a.currency)})

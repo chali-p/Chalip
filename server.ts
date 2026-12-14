@@ -12,7 +12,7 @@ const PORT = Number(process.env.PORT || 3000);
 const IS_PROD = process.env.NODE_ENV === 'production';
 const DATA_FILE = path.join(__dirname, '.chalip-data.json');
 const ADMIN_COOKIE_NAME = 'chalip_admin_session';
-const ADMIN_SESSION_TTL_MS = 1000 * 60 * 60 * 24 * 7;
+const ADMIN_SESSION_TTL_MS = 1000 * 60 * 60 * 24 * 180;
 
 interface AlertRule {
   id: string;
@@ -54,12 +54,13 @@ interface NotificationHistoryItem {
   createdAt: string;
 }
 
-interface GuestbookNote {
+interface StoredPasskey {
   id: string;
-  senderName: string;
-  message: string;
-  sentAt: string;
-  savedToSheet: boolean;
+  label: string;
+  publicKeySpkiBase64: string;
+  algorithm: number;
+  rpId: string;
+  createdAt: string;
 }
 
 interface StoredConfig {
@@ -71,12 +72,11 @@ interface StoredConfig {
   lastDailyCodeNotifiedDate: string;
   lineChannelAccessToken: string;
   lineUserId: string;
-  googleSheetWebhookUrl: string;
   avatarDataUrl: string | null;
+  passkeys: StoredPasskey[];
   alerts: AlertRule[];
   tasks: TaskRadarItem[];
   notificationHistory: NotificationHistoryItem[];
-  recentNotes: GuestbookNote[];
 }
 
 function hashPasscode(passcode: string, salt: string): string {
@@ -191,14 +191,23 @@ function loadConfig(): StoredConfig {
           lastDailyCodeNotifiedDate: typeof parsed.lastDailyCodeNotifiedDate === 'string' ? parsed.lastDailyCodeNotifiedDate : '',
           lineChannelAccessToken: typeof parsed.lineChannelAccessToken === 'string' ? parsed.lineChannelAccessToken : '',
           lineUserId: typeof parsed.lineUserId === 'string' ? parsed.lineUserId : '',
-          googleSheetWebhookUrl: typeof parsed.googleSheetWebhookUrl === 'string' ? parsed.googleSheetWebhookUrl : '',
           avatarDataUrl: typeof parsed.avatarDataUrl === 'string' ? parsed.avatarDataUrl : null,
+          passkeys: Array.isArray(parsed.passkeys)
+            ? parsed.passkeys.filter(
+                (p): p is StoredPasskey =>
+                  Boolean(
+                    p &&
+                      typeof p.id === 'string' &&
+                      typeof p.publicKeySpkiBase64 === 'string' &&
+                      typeof p.rpId === 'string'
+                  )
+              )
+            : [],
           alerts: Array.isArray(parsed.alerts)
             ? parsed.alerts.map((a) => ({ ...a, active: a.active !== false }))
             : DEFAULT_ALERTS,
           tasks: Array.isArray(parsed.tasks) ? parsed.tasks : DEFAULT_TASKS,
           notificationHistory: Array.isArray(parsed.notificationHistory) ? parsed.notificationHistory : [],
-          recentNotes: Array.isArray(parsed.recentNotes) ? parsed.recentNotes : [],
         };
         if (!parsed.dailyQrSeed || !parsed.sessionSecret) saveConfig(config);
         return config;
@@ -216,12 +225,11 @@ function loadConfig(): StoredConfig {
     lastDailyCodeNotifiedDate: '',
     lineChannelAccessToken: '',
     lineUserId: '',
-    googleSheetWebhookUrl: '',
     avatarDataUrl: null,
+    passkeys: [],
     alerts: DEFAULT_ALERTS,
     tasks: DEFAULT_TASKS,
     notificationHistory: [],
-    recentNotes: [],
   };
   saveConfig(initial);
   return initial;
@@ -265,42 +273,10 @@ function getEffectiveLineCredentials() {
   return { token, userId, isConfigured: Boolean(token && userId) };
 }
 
-function getEffectiveSheetWebhookUrl() {
-  const url = (process.env.GOOGLE_SHEET_WEBHOOK_URL || appConfig.googleSheetWebhookUrl || '').trim();
-  return { url, isConfigured: Boolean(url) };
-}
-
-function validateGoogleSheetWebhookUrl(rawUrl: string): { valid: boolean; error?: string } {
-  let parsed: URL;
-  try {
-    parsed = new URL(rawUrl);
-  } catch {
-    return { valid: false, error: 'รูปแบบ URL ไม่ถูกต้องค่ะ' };
-  }
-  if (parsed.protocol !== 'https:') {
-    return { valid: false, error: 'ลิงก์ Google Apps Script Web App ต้องขึ้นต้นด้วย https:// เท่านั้นค่ะ' };
-  }
-  const host = parsed.hostname.toLowerCase();
-  const allowedHosts = ['script.google.com', 'script.googleusercontent.com'];
-  if (!allowedHosts.includes(host)) {
-    return {
-      valid: false,
-      error: 'อนุญาตเฉพาะลิงก์ Google Apps Script Web App (script.google.com) เท่านั้นค่ะ',
-    };
-  }
-  return { valid: true };
-}
-
 function maskId(id: string): string {
   if (!id) return '';
   if (id.length <= 8) return '••••••••';
   return `${id.slice(0, 4)}••••${id.slice(-4)}`;
-}
-
-function maskWebhookUrl(url: string): string {
-  if (!url) return '';
-  if (url.length <= 36) return 'https://script.google.com/••••';
-  return `${url.slice(0, 32)}••••${url.slice(-10)}`;
 }
 
 function signAdminToken(): string {
@@ -362,6 +338,12 @@ function extractAdminToken(req: Request): string {
 function isHttpsRequest(req: Request): boolean {
   const proto = req.headers['x-forwarded-proto'];
   if (typeof proto === 'string' && proto.split(',')[0].trim().toLowerCase() === 'https') return true;
+  const forwarded = req.headers.forwarded;
+  if (typeof forwarded === 'string' && /proto=https/i.test(forwarded)) return true;
+  const origin = req.headers.origin;
+  if (typeof origin === 'string' && origin.startsWith('https://')) return true;
+  const referer = req.headers.referer;
+  if (typeof referer === 'string' && referer.startsWith('https://')) return true;
   return Boolean(req.secure);
 }
 
@@ -391,10 +373,47 @@ function clearAdminSessionCookie(req: Request, res: Response): void {
   res.setHeader('Set-Cookie', attrs.join('; '));
 }
 
+function getRequestHost(req: Request): string {
+  const fwd = req.headers['x-forwarded-host'];
+  const raw = typeof fwd === 'string' && fwd.trim() ? fwd : String(req.headers.host || 'localhost');
+  return raw.split(',')[0].trim().toLowerCase();
+}
+
+function getRequestRpId(req: Request): string {
+  return getRequestHost(req).split(':')[0] || 'localhost';
+}
+
+function isSameOriginMutation(req: Request): boolean {
+  if (req.headers['x-requested-with'] === 'ChalipRadar') return true;
+  const origin = req.headers.origin;
+  if (typeof origin !== 'string' || !origin) return false;
+  try {
+    const parsed = new URL(origin);
+    return parsed.host.toLowerCase() === getRequestHost(req);
+  } catch {
+    return false;
+  }
+}
+
+function sanitizePasskeySummaries(passkeys: StoredPasskey[]) {
+  return passkeys.map((p) => ({
+    id: p.id,
+    label: p.label,
+    rpId: p.rpId,
+    createdAt: p.createdAt,
+  }));
+}
+
 function requireAdmin(req: Request, res: Response, next: NextFunction): void {
+  const authHeader = req.headers.authorization || '';
+  const hasBearer = authHeader.startsWith('Bearer ') && Boolean(authHeader.slice(7).trim());
   const token = extractAdminToken(req);
   if (!token || !verifyAdminToken(token)) {
     res.status(401).json({ error: 'กรุณาปลดล็อกโหมดเจ้าของแอปก่อนทำรายการนี้ค่ะ' });
+    return;
+  }
+  if (!hasBearer && !['GET', 'HEAD', 'OPTIONS'].includes(req.method.toUpperCase()) && !isSameOriginMutation(req)) {
+    res.status(403).json({ error: 'คำขอไม่ผ่านการตรวจสอบ Origin ค่ะ' });
     return;
   }
   next();
@@ -435,37 +454,6 @@ async function sendLinePushMessage(text: string): Promise<{ ok: boolean; reason?
     if (!response.ok) {
       const errBody = await response.text();
       return { ok: false, reason: `LINE API (${response.status}): ${errBody.slice(0, 140)}` };
-    }
-    return { ok: true };
-  } catch (err) {
-    return { ok: false, reason: err instanceof Error ? err.message : 'Network error' };
-  }
-}
-
-async function sendToGoogleSheet(payload: Record<string, unknown>): Promise<{ ok: boolean; reason?: string }> {
-  const { url, isConfigured } = getEffectiveSheetWebhookUrl();
-  if (!isConfigured) {
-    return { ok: false, reason: 'not_configured' };
-  }
-  const check = validateGoogleSheetWebhookUrl(url);
-  if (!check.valid) {
-    return { ok: false, reason: check.error || 'Invalid URL' };
-  }
-  try {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 8000);
-    const response = await fetch(url, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify(payload),
-      redirect: 'follow',
-      signal: controller.signal,
-    });
-    clearTimeout(timer);
-    if (!response.ok) {
-      return { ok: false, reason: `Google Sheets Webhook (${response.status})` };
     }
     return { ok: true };
   } catch (err) {
@@ -799,81 +787,6 @@ async function fetchGoogleFinanceQuote(ticker: string): Promise<Partial<LiveQuot
   return null;
 }
 
-async function fetchQuotesFromGoogleSheet(tickers: string[]): Promise<Map<string, LiveQuoteSummary>> {
-  const out = new Map<string, LiveQuoteSummary>();
-  const { url, isConfigured } = getEffectiveSheetWebhookUrl();
-  if (!isConfigured || tickers.length === 0) return out;
-  const check = validateGoogleSheetWebhookUrl(url);
-  if (!check.valid) return out;
-
-  try {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 7000);
-    const response = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        action: 'fetch_watchlist_quotes',
-        type: 'fetch_watchlist_quotes',
-        tickers,
-        googleSymbols: tickers.map(toGoogleFinanceSymbol),
-      }),
-      redirect: 'follow',
-      signal: controller.signal,
-    });
-    clearTimeout(timer);
-    if (!response.ok) return out;
-
-    const rawText = await response.text();
-    const parsed = JSON.parse(rawText) as {
-      quotes?:
-        | Record<string, { price?: unknown; currentPrice?: unknown; pe?: unknown; currentPe?: unknown; name?: unknown; companyName?: unknown; currency?: unknown }>
-        | Array<{ symbol?: unknown; ticker?: unknown; price?: unknown; currentPrice?: unknown; pe?: unknown; currentPe?: unknown; name?: unknown; companyName?: unknown; currency?: unknown }>;
-    };
-
-    const rawQuotes = parsed?.quotes;
-    if (!rawQuotes) return out;
-
-    const entries: Array<[string, Record<string, unknown>]> = Array.isArray(rawQuotes)
-      ? rawQuotes
-          .filter((item) => item && (typeof item.ticker === 'string' || typeof item.symbol === 'string'))
-          .map((item) => [String(item.ticker || item.symbol), item as Record<string, unknown>])
-      : Object.entries(rawQuotes).map(([k, v]) => [k, (v || {}) as Record<string, unknown>]);
-
-    for (const [sym, item] of entries) {
-      const norm = normalizeTickerSymbol(sym);
-      if (!norm) continue;
-      const priceVal = Number(item.currentPrice ?? item.price);
-      if (!Number.isFinite(priceVal) || priceVal <= 0) continue;
-      const peRaw = item.currentPe ?? item.pe;
-      const peNum = peRaw === null || peRaw === undefined || peRaw === '' || peRaw === 'N/A' ? NaN : Number(peRaw);
-      const currentPe = Number.isFinite(peNum) && peNum > 0 ? Number(peNum.toFixed(2)) : null;
-
-      out.set(norm, {
-        ticker: norm,
-        googleSymbol: toGoogleFinanceSymbol(norm),
-        companyName: cleanCompanyName(
-          typeof (item.companyName || item.name) === 'string' ? String(item.companyName || item.name) : undefined,
-          norm
-        ),
-        currency:
-          typeof item.currency === 'string' && item.currency.trim()
-            ? item.currency.trim().toUpperCase().slice(0, 8)
-            : norm.endsWith('.BK')
-            ? 'THB'
-            : 'USD',
-        currentPrice: Number(priceVal.toFixed(2)),
-        currentPe,
-        source: 'Google Sheets (=GOOGLEFINANCE)',
-      });
-    }
-  } catch {
-    // Graceful fallback to Yahoo Finance / Google Finance if Sheet does not implement fetch_watchlist_quotes
-  }
-
-  return out;
-}
-
 async function lookupLiveStockSummaries(rawTickers: string[]): Promise<Map<string, LiveQuoteSummary>> {
   const uniqueTickers = Array.from(
     new Set(
@@ -885,13 +798,7 @@ async function lookupLiveStockSummaries(rawTickers: string[]): Promise<Map<strin
   const result = new Map<string, LiveQuoteSummary>();
   if (uniqueTickers.length === 0) return result;
 
-  // 1) Optional Google Sheets (=GOOGLEFINANCE) takes priority when configured & responsive
-  const sheetQuotes = await fetchQuotesFromGoogleSheet(uniqueTickers);
-  for (const [k, v] of sheetQuotes.entries()) {
-    result.set(k, v);
-  }
-
-  // 2) Batch-fetch remaining tickers from Yahoo Finance (with crumb session)
+  // 1) Batch-fetch tickers from Yahoo Finance (with crumb session)
   const missingForYahoo = uniqueTickers.filter((t) => !result.has(t));
   if (missingForYahoo.length > 0) {
     const yahooQuotes = await fetchYahooQuotes(missingForYahoo);
@@ -946,11 +853,22 @@ async function lookupLiveStockSummaries(rawTickers: string[]): Promise<Map<strin
   return result;
 }
 
-// Per-IP 30-second cooldown map for guestbook messages
-const visitorCooldownMap = new Map<string, number>();
-
-// Per-IP brute-force protection for daily QR passcode verification
+// Per-IP brute-force protection for daily QR & admin unlock
 const dailyQrAttemptMap = new Map<string, { fails: number; lockUntil: number }>();
+const unlockAttemptMap = new Map<string, { fails: number; lockUntil: number }>();
+
+// Single-use short-lived WebAuthn Passkey challenges
+const passkeyChallengeMap = new Map<
+  string,
+  { challenge: string; rpId: string; type: 'register' | 'authenticate'; exp: number }
+>();
+
+function prunePasskeyChallenges(): void {
+  const now = Date.now();
+  for (const [k, v] of passkeyChallengeMap.entries()) {
+    if (v.exp <= now) passkeyChallengeMap.delete(k);
+  }
+}
 
 async function notifyDailyQrCodeIfNewDay(): Promise<void> {
   const today = getBangkokDateString();
@@ -984,15 +902,19 @@ async function startServer() {
     void notifyDailyQrCodeIfNewDay();
   }, 15 * 60 * 1000);
 
-  // Bootstrap non-sensitive public state (private LINE config & private radar items stay Admin-gated)
-  app.get('/api/bootstrap', (_req: Request, res: Response) => {
-    const sheet = getEffectiveSheetWebhookUrl();
+  // Bootstrap non-sensitive public state (read-only radar items are public; settings, daily QR code, LINE config & all mutations stay Admin-gated)
+  app.get('/api/bootstrap', (req: Request, res: Response) => {
     const line = getEffectiveLineCredentials();
+    const rpId = getRequestRpId(req);
+    const hasPasskeys = appConfig.passkeys.some((p) => p.rpId === rpId);
     res.json({
       avatarDataUrl: appConfig.avatarDataUrl,
-      sheetConfigured: sheet.isConfigured,
       lineConfigured: line.isConfigured,
       needsPasscodeSetup: needsPasscodeSetup(),
+      hasPasskeys,
+      alerts: appConfig.alerts,
+      tasks: appConfig.tasks,
+      notificationHistory: appConfig.notificationHistory,
     });
   });
 
@@ -1069,17 +991,15 @@ async function startServer() {
     const token = signAdminToken();
     setAdminSessionCookie(req, res, token);
     const line = getEffectiveLineCredentials();
-    const sheet = getEffectiveSheetWebhookUrl();
     const dailyQrDate = getBangkokDateString();
     res.json({
       token,
       lineConfigured: line.isConfigured,
       maskedUserId: maskId(line.userId),
-      sheetConfigured: sheet.isConfigured,
-      maskedSheetUrl: maskWebhookUrl(sheet.url),
       hasEnvPasscode: false,
       dailyQrPasscode: getDailyQrCode(appConfig, dailyQrDate),
       dailyQrDate,
+      passkeys: sanitizePasskeySummaries(appConfig.passkeys),
       alerts: appConfig.alerts,
       tasks: appConfig.tasks,
       notificationHistory: appConfig.notificationHistory,
@@ -1096,22 +1016,19 @@ async function startServer() {
     const refreshedToken = signAdminToken();
     setAdminSessionCookie(req, res, refreshedToken);
     const line = getEffectiveLineCredentials();
-    const sheet = getEffectiveSheetWebhookUrl();
     const dailyQrDate = getBangkokDateString();
     res.json({
       authenticated: true,
       token: refreshedToken,
       lineConfigured: line.isConfigured,
       maskedUserId: maskId(line.userId),
-      sheetConfigured: sheet.isConfigured,
-      maskedSheetUrl: maskWebhookUrl(sheet.url),
       hasEnvPasscode: Boolean(process.env.ADMIN_PASSCODE?.trim()),
       dailyQrPasscode: getDailyQrCode(appConfig, dailyQrDate),
       dailyQrDate,
+      passkeys: sanitizePasskeySummaries(appConfig.passkeys),
       alerts: appConfig.alerts,
       tasks: appConfig.tasks,
       notificationHistory: appConfig.notificationHistory,
-      recentNotes: appConfig.recentNotes.slice(0, 10),
     });
   });
 
@@ -1120,12 +1037,21 @@ async function startServer() {
     res.json({ ok: true });
   });
 
-  // Admin unlock via server-side passcode verification
+  // Admin unlock via server-side passcode verification (rate-limited)
   app.post('/api/admin/unlock', (req: Request, res: Response) => {
     if (needsPasscodeSetup()) {
       res.status(409).json({ error: 'กรุณาตั้งรหัสผ่านเจ้าของแอปครั้งแรกก่อนเข้าสู่ระบบค่ะ' });
       return;
     }
+    const clientIp = req.ip || 'unknown';
+    const now = Date.now();
+    const attempt = unlockAttemptMap.get(clientIp);
+    if (attempt && attempt.lockUntil > now) {
+      const waitMin = Math.max(1, Math.ceil((attempt.lockUntil - now) / 60000));
+      res.status(429).json({ error: `กรอกรหัสผิดหลายครั้ง กรุณารออีกประมาณ ${waitMin} นาทีแล้วลองใหม่นะคะ` });
+      return;
+    }
+
     const passcode = typeof req.body?.passcode === 'string' ? req.body.passcode.trim() : '';
     if (!passcode) {
       res.status(400).json({ error: 'กรุณากรอกรหัสลับค่ะ' });
@@ -1143,46 +1069,301 @@ async function startServer() {
     }
 
     if (!valid) {
-      res.status(401).json({ error: 'รหัสลับไม่ถูกต้อง ลองใหม่อีกครั้งนะคะ' });
+      const nextFails = (attempt && attempt.lockUntil <= now ? 0 : attempt?.fails || 0) + 1;
+      const lockUntil = nextFails >= 8 ? now + 10 * 60 * 1000 : 0;
+      unlockAttemptMap.set(clientIp, { fails: nextFails, lockUntil });
+      res.status(401).json({
+        error:
+          nextFails >= 8
+            ? 'กรอกรหัสผิดหลายครั้ง กรุณารอ 10 นาทีก่อนลองใหม่นะคะ'
+            : 'รหัสลับไม่ถูกต้อง ลองใหม่อีกครั้งนะคะ',
+      });
       return;
     }
 
+    unlockAttemptMap.delete(clientIp);
     const token = signAdminToken();
     setAdminSessionCookie(req, res, token);
     const line = getEffectiveLineCredentials();
-    const sheet = getEffectiveSheetWebhookUrl();
     const dailyQrDate = getBangkokDateString();
     res.json({
       token,
       lineConfigured: line.isConfigured,
       maskedUserId: maskId(line.userId),
-      sheetConfigured: sheet.isConfigured,
-      maskedSheetUrl: maskWebhookUrl(sheet.url),
       hasEnvPasscode: Boolean(envPasscode),
       dailyQrPasscode: getDailyQrCode(appConfig, dailyQrDate),
       dailyQrDate,
+      passkeys: sanitizePasskeySummaries(appConfig.passkeys),
       alerts: appConfig.alerts,
       tasks: appConfig.tasks,
       notificationHistory: appConfig.notificationHistory,
     });
   });
 
-  app.get('/api/admin/settings', requireAdmin, (_req: Request, res: Response) => {
+  // WebAuthn Passkey (Face ID / Touch ID / Windows Hello) — 1-tap owner unlock
+  app.post('/api/admin/passkey/register/options', requireAdmin, (req: Request, res: Response) => {
+    prunePasskeyChallenges();
+    const rpId = getRequestRpId(req);
+    const challenge = crypto.randomBytes(32).toString('base64url');
+    const challengeId = crypto.randomUUID();
+    passkeyChallengeMap.set(challengeId, {
+      challenge,
+      rpId,
+      type: 'register',
+      exp: Date.now() + 5 * 60 * 1000,
+    });
+    res.json({
+      challengeId,
+      options: {
+        challenge,
+        rp: { name: 'Chalip Radar', id: rpId },
+        user: {
+          id: Buffer.from('chali-solo-owner').toString('base64url'),
+          name: 'chali',
+          displayName: 'Chali',
+        },
+        pubKeyCredParams: [
+          { type: 'public-key', alg: -7 },
+          { type: 'public-key', alg: -257 },
+        ],
+        excludeCredentials: appConfig.passkeys
+          .filter((p) => p.rpId === rpId)
+          .map((p) => ({ id: p.id, type: 'public-key' })),
+        authenticatorSelection: {
+          residentKey: 'preferred',
+          userVerification: 'preferred',
+        },
+        timeout: 60000,
+      },
+    });
+  });
+
+  app.post('/api/admin/passkey/register/verify', requireAdmin, (req: Request, res: Response) => {
+    prunePasskeyChallenges();
+    const challengeId = typeof req.body?.challengeId === 'string' ? req.body.challengeId : '';
+    const record = passkeyChallengeMap.get(challengeId);
+    passkeyChallengeMap.delete(challengeId);
+    if (!record || record.type !== 'register' || record.exp <= Date.now()) {
+      res.status(400).json({ error: 'คำขอลงทะเบียน Passkey หมดอายุ กรุณาลองใหม่ค่ะ' });
+      return;
+    }
+
+    const credentialId = typeof req.body?.id === 'string' ? req.body.id.trim() : '';
+    const clientDataJSON = typeof req.body?.clientDataJSON === 'string' ? req.body.clientDataJSON : '';
+    const publicKeySpkiBase64 =
+      typeof req.body?.publicKeySpkiBase64 === 'string' ? req.body.publicKeySpkiBase64.trim() : '';
+    const algorithm = Number(req.body?.algorithm ?? -7);
+    const rawLabel = typeof req.body?.label === 'string' ? req.body.label.trim().slice(0, 60) : '';
+
+    if (!credentialId || !clientDataJSON || !publicKeySpkiBase64) {
+      res.status(400).json({ error: 'ข้อมูล Passkey จากอุปกรณ์ไม่ครบถ้วนค่ะ' });
+      return;
+    }
+
+    try {
+      const clientData = JSON.parse(Buffer.from(clientDataJSON, 'base64url').toString('utf8')) as {
+        type?: string;
+        challenge?: string;
+        origin?: string;
+      };
+      if (clientData.type !== 'webauthn.create' || clientData.challenge !== record.challenge) {
+        res.status(400).json({ error: 'Challenge ของ Passkey ไม่ตรงกันค่ะ' });
+        return;
+      }
+      const originUrl = new URL(clientData.origin || '');
+      const allowedProtocol =
+        originUrl.protocol === 'https:' ||
+        originUrl.hostname === 'localhost' ||
+        originUrl.hostname === '127.0.0.1';
+      if (!allowedProtocol || originUrl.hostname.toLowerCase() !== record.rpId) {
+        res.status(400).json({ error: 'Origin ของ Passkey ไม่ตรงกับเว็บนี้ค่ะ' });
+        return;
+      }
+
+      // Validate public key parses cleanly as SPKI DER
+      crypto.createPublicKey({
+        key: Buffer.from(publicKeySpkiBase64, 'base64'),
+        format: 'der',
+        type: 'spki',
+      });
+    } catch {
+      res.status(400).json({ error: 'ไม่สามารถตรวจสอบกุญแจสาธารณะของอุปกรณ์นี้ได้ค่ะ' });
+      return;
+    }
+
+    const existingIdx = appConfig.passkeys.findIndex((p) => p.id === credentialId);
+    const entry: StoredPasskey = {
+      id: credentialId,
+      label: rawLabel || `อุปกรณ์ของฉัน (${new Date().toLocaleDateString('th-TH')})`,
+      publicKeySpkiBase64,
+      algorithm: algorithm === -257 ? -257 : -7,
+      rpId: record.rpId,
+      createdAt: new Date().toISOString(),
+    };
+    if (existingIdx >= 0) {
+      appConfig.passkeys[existingIdx] = entry;
+    } else {
+      appConfig.passkeys = [entry, ...appConfig.passkeys].slice(0, 10);
+    }
+    saveConfig(appConfig);
+    res.json({ ok: true, passkeys: sanitizePasskeySummaries(appConfig.passkeys) });
+  });
+
+  app.delete('/api/admin/passkey/:id', requireAdmin, (req: Request, res: Response) => {
+    const id = String(req.params.id || '');
+    appConfig.passkeys = appConfig.passkeys.filter((p) => p.id !== id);
+    saveConfig(appConfig);
+    res.json({ ok: true, passkeys: sanitizePasskeySummaries(appConfig.passkeys) });
+  });
+
+  app.post('/api/admin/passkey/login/options', (req: Request, res: Response) => {
+    prunePasskeyChallenges();
+    const rpId = getRequestRpId(req);
+    const matching = appConfig.passkeys.filter((p) => p.rpId === rpId);
+    if (matching.length === 0) {
+      res.status(404).json({ error: 'ยังไม่ได้ตั้งค่า Passkey บนโดเมนนี้ค่ะ กรุณาล็อกอินด้วยรหัสแล้วเปิดใช้ในหน้าตั้งค่า' });
+      return;
+    }
+    const challenge = crypto.randomBytes(32).toString('base64url');
+    const challengeId = crypto.randomUUID();
+    passkeyChallengeMap.set(challengeId, {
+      challenge,
+      rpId,
+      type: 'authenticate',
+      exp: Date.now() + 5 * 60 * 1000,
+    });
+    res.json({
+      challengeId,
+      options: {
+        challenge,
+        rpId,
+        allowCredentials: matching.map((p) => ({ id: p.id, type: 'public-key' })),
+        userVerification: 'preferred',
+        timeout: 60000,
+      },
+    });
+  });
+
+  app.post('/api/admin/passkey/login/verify', (req: Request, res: Response) => {
+    prunePasskeyChallenges();
+    const clientIp = req.ip || 'unknown';
+    const now = Date.now();
+    const attempt = unlockAttemptMap.get(clientIp);
+    if (attempt && attempt.lockUntil > now) {
+      const waitMin = Math.max(1, Math.ceil((attempt.lockUntil - now) / 60000));
+      res.status(429).json({ error: `ลองหลายครั้งเกินไป กรุณารออีกประมาณ ${waitMin} นาทีนะคะ` });
+      return;
+    }
+
+    const challengeId = typeof req.body?.challengeId === 'string' ? req.body.challengeId : '';
+    const record = passkeyChallengeMap.get(challengeId);
+    passkeyChallengeMap.delete(challengeId);
+    if (!record || record.type !== 'authenticate' || record.exp <= now) {
+      res.status(400).json({ error: 'คำขอปลดล็อกด้วย Passkey หมดอายุ กรุณากดลองใหม่อีกครั้งค่ะ' });
+      return;
+    }
+
+    const credentialId = typeof req.body?.id === 'string' ? req.body.id.trim() : '';
+    const clientDataJSON = typeof req.body?.clientDataJSON === 'string' ? req.body.clientDataJSON : '';
+    const authenticatorData = typeof req.body?.authenticatorData === 'string' ? req.body.authenticatorData : '';
+    const signature = typeof req.body?.signature === 'string' ? req.body.signature : '';
+
+    const stored = appConfig.passkeys.find((p) => p.id === credentialId && p.rpId === record.rpId);
+    if (!stored || !clientDataJSON || !authenticatorData || !signature) {
+      res.status(401).json({ error: 'ไม่พบ Passkey ของอุปกรณ์นี้ในระบบค่ะ' });
+      return;
+    }
+
+    let verified = false;
+    try {
+      const clientDataBytes = Buffer.from(clientDataJSON, 'base64url');
+      const clientData = JSON.parse(clientDataBytes.toString('utf8')) as {
+        type?: string;
+        challenge?: string;
+        origin?: string;
+      };
+      if (clientData.type !== 'webauthn.get' || clientData.challenge !== record.challenge) {
+        res.status(401).json({ error: 'การยืนยัน Passkey ไม่ถูกต้องค่ะ' });
+        return;
+      }
+      const originUrl = new URL(clientData.origin || '');
+      const allowedProtocol =
+        originUrl.protocol === 'https:' ||
+        originUrl.hostname === 'localhost' ||
+        originUrl.hostname === '127.0.0.1';
+      if (!allowedProtocol || originUrl.hostname.toLowerCase() !== record.rpId) {
+        res.status(401).json({ error: 'Origin ของ Passkey ไม่ตรงกับเว็บนี้ค่ะ' });
+        return;
+      }
+
+      const authDataBytes = Buffer.from(authenticatorData, 'base64url');
+      if (authDataBytes.length < 37) {
+        res.status(401).json({ error: 'ข้อมูลรับรองจากอุปกรณ์ไม่สมบูรณ์ค่ะ' });
+        return;
+      }
+      const expectedRpIdHash = crypto.createHash('sha256').update(record.rpId).digest();
+      const actualRpIdHash = authDataBytes.subarray(0, 32);
+      const userPresent = (authDataBytes[32] & 0x01) !== 0;
+      if (!crypto.timingSafeEqual(actualRpIdHash, expectedRpIdHash) || !userPresent) {
+        res.status(401).json({ error: 'การตรวจสอบอุปกรณ์ไม่ผ่านค่ะ' });
+        return;
+      }
+
+      const clientDataHash = crypto.createHash('sha256').update(clientDataBytes).digest();
+      const signedPayload = Buffer.concat([authDataBytes, clientDataHash]);
+      const publicKey = crypto.createPublicKey({
+        key: Buffer.from(stored.publicKeySpkiBase64, 'base64'),
+        format: 'der',
+        type: 'spki',
+      });
+      const sigBytes = Buffer.from(signature, 'base64url');
+      verified = crypto.verify('sha256', signedPayload, publicKey, sigBytes);
+    } catch {
+      verified = false;
+    }
+
+    if (!verified) {
+      const nextFails = (attempt && attempt.lockUntil <= now ? 0 : attempt?.fails || 0) + 1;
+      const lockUntil = nextFails >= 8 ? now + 10 * 60 * 1000 : 0;
+      unlockAttemptMap.set(clientIp, { fails: nextFails, lockUntil });
+      res.status(401).json({ error: 'ยืนยันลายนิ้วมือ / Passkey ไม่ผ่าน ลองอีกครั้งนะคะ' });
+      return;
+    }
+
+    unlockAttemptMap.delete(clientIp);
+    const token = signAdminToken();
+    setAdminSessionCookie(req, res, token);
     const line = getEffectiveLineCredentials();
-    const sheet = getEffectiveSheetWebhookUrl();
+    const dailyQrDate = getBangkokDateString();
+    res.json({
+      token,
+      lineConfigured: line.isConfigured,
+      maskedUserId: maskId(line.userId),
+      hasEnvPasscode: Boolean(process.env.ADMIN_PASSCODE?.trim()),
+      dailyQrPasscode: getDailyQrCode(appConfig, dailyQrDate),
+      dailyQrDate,
+      passkeys: sanitizePasskeySummaries(appConfig.passkeys),
+      alerts: appConfig.alerts,
+      tasks: appConfig.tasks,
+      notificationHistory: appConfig.notificationHistory,
+    });
+  });
+
+  app.get('/api/admin/settings', requireAdmin, (req: Request, res: Response) => {
+    const refreshedToken = signAdminToken();
+    setAdminSessionCookie(req, res, refreshedToken);
+    const line = getEffectiveLineCredentials();
     const dailyQrDate = getBangkokDateString();
     res.json({
       lineConfigured: line.isConfigured,
       maskedUserId: maskId(line.userId),
-      sheetConfigured: sheet.isConfigured,
-      maskedSheetUrl: maskWebhookUrl(sheet.url),
       hasEnvPasscode: Boolean(process.env.ADMIN_PASSCODE?.trim()),
       dailyQrPasscode: getDailyQrCode(appConfig, dailyQrDate),
       dailyQrDate,
+      passkeys: sanitizePasskeySummaries(appConfig.passkeys),
       alerts: appConfig.alerts,
       tasks: appConfig.tasks,
       notificationHistory: appConfig.notificationHistory,
-      recentNotes: appConfig.recentNotes.slice(0, 10),
     });
   });
 
@@ -1225,21 +1406,7 @@ async function startServer() {
   app.post('/api/admin/settings', requireAdmin, (req: Request, res: Response) => {
     const channelToken = typeof req.body?.lineChannelAccessToken === 'string' ? req.body.lineChannelAccessToken.trim() : '';
     const userId = typeof req.body?.lineUserId === 'string' ? req.body.lineUserId.trim() : '';
-    const sheetWebhookUrl =
-      typeof req.body?.googleSheetWebhookUrl === 'string' ? req.body.googleSheetWebhookUrl.trim() : '';
     const clearLine = req.body?.clearLine === true;
-    const clearSheet = req.body?.clearSheet === true;
-
-    if (sheetWebhookUrl) {
-      const check = validateGoogleSheetWebhookUrl(sheetWebhookUrl);
-      if (!check.valid) {
-        res.status(400).json({ error: check.error });
-        return;
-      }
-      appConfig.googleSheetWebhookUrl = sheetWebhookUrl;
-    } else if (clearSheet) {
-      appConfig.googleSheetWebhookUrl = '';
-    }
 
     if (clearLine) {
       appConfig.lineChannelAccessToken = '';
@@ -1250,13 +1417,10 @@ async function startServer() {
     }
     saveConfig(appConfig);
     const line = getEffectiveLineCredentials();
-    const sheet = getEffectiveSheetWebhookUrl();
     res.json({
       ok: true,
       lineConfigured: line.isConfigured,
       maskedUserId: maskId(line.userId),
-      sheetConfigured: sheet.isConfigured,
-      maskedSheetUrl: maskWebhookUrl(sheet.url),
     });
   });
 
@@ -1335,49 +1499,6 @@ async function startServer() {
     });
 
     res.json({ ok: true, message, notificationHistory: appConfig.notificationHistory });
-  });
-
-  app.post('/api/admin/test-sheet', requireAdmin, async (_req: Request, res: Response) => {
-    const result = await sendToGoogleSheet({
-      senderName: 'Chalip Radar (ทดสอบ)',
-      message: 'ทดสอบการเชื่อมต่อ Google Sheets จากหน้าตั้งค่าเจ้าของแอปค่ะ',
-      sentAt: new Date().toISOString(),
-      source: 'Chalip Radar',
-      type: 'test',
-    });
-    if (!result.ok) {
-      res.status(400).json({
-        error:
-          result.reason === 'not_configured'
-            ? 'กรุณาวางลิงก์ GOOGLE_SHEET_WEBHOOK_URL แล้วกดบันทึกก่อนทดสอบนะคะ'
-            : `ส่งลง Google Sheets ไม่สำเร็จ: ${result.reason}`,
-      });
-      return;
-    }
-    res.json({ ok: true });
-  });
-
-  app.post('/api/admin/sync-sheets', requireAdmin, async (_req: Request, res: Response) => {
-    const result = await sendToGoogleSheet({
-      type: 'radar_sync',
-      source: 'Chalip Radar',
-      sentAt: new Date().toISOString(),
-      watchlistCount: appConfig.alerts.length,
-      taskCount: appConfig.tasks.length,
-      alerts: appConfig.alerts,
-      tasks: appConfig.tasks,
-      notificationHistory: appConfig.notificationHistory.slice(0, 20),
-    });
-    if (!result.ok) {
-      res.status(400).json({
-        error:
-          result.reason === 'not_configured'
-            ? 'กรุณาวางลิงก์ GOOGLE_SHEET_WEBHOOK_URL ในหน้าตั้งค่าก่อนซิงก์ข้อมูลนะคะ'
-            : `ซิงก์ลง Google Sheets ไม่สำเร็จ: ${result.reason}`,
-      });
-      return;
-    }
-    res.json({ ok: true });
   });
 
   // Watchlist Radar CRUD (Admin protected)
@@ -1692,67 +1813,6 @@ async function startServer() {
     });
 
     res.json({ ok: true, notificationHistory: appConfig.notificationHistory });
-  });
-
-  // Public Guestbook -> Google Sheets Webhook ONLY (never triggers LINE Messaging API)
-  app.post('/api/guestbook', async (req: Request, res: Response) => {
-    const clientIp = req.ip || 'unknown';
-    const now = Date.now();
-    const lastSentAt = visitorCooldownMap.get(clientIp) || 0;
-    const elapsedSec = Math.floor((now - lastSentAt) / 1000);
-    if (elapsedSec < 30) {
-      res.status(429).json({
-        error: `กรุณารออีก ${30 - elapsedSec} วินาทีก่อนส่งข้อความถัดไปนะคะ`,
-        retryAfter: 30 - elapsedSec,
-      });
-      return;
-    }
-
-    const rawName = typeof req.body?.senderName === 'string' ? req.body.senderName.trim() : '';
-    const rawMsg = typeof req.body?.message === 'string' ? req.body.message.trim() : '';
-    if (!rawMsg || rawMsg.length > 500) {
-      res.status(400).json({ error: 'กรุณาพิมพ์ข้อความ 1–500 ตัวอักษรค่ะ' });
-      return;
-    }
-
-    const senderName = rawName ? rawName.slice(0, 60) : 'ผู้เข้าชมที่ไม่ระบุชื่อ';
-    const cleanMsg = rawMsg.slice(0, 500);
-    const sentAt = new Date().toISOString();
-    visitorCooldownMap.set(clientIp, now);
-
-    const sheetRes = await sendToGoogleSheet({
-      senderName,
-      message: cleanMsg,
-      sentAt,
-      source: 'Chalip Radar',
-      type: 'guestbook',
-    });
-
-    const note: GuestbookNote = {
-      id: crypto.randomUUID(),
-      senderName,
-      message: cleanMsg,
-      sentAt,
-      savedToSheet: sheetRes.ok,
-    };
-    appConfig.recentNotes = [note, ...appConfig.recentNotes].slice(0, 20);
-    saveConfig(appConfig);
-
-    if (sheetRes.ok) {
-      res.json({ ok: true, savedToSheet: true });
-      return;
-    }
-
-    if (sheetRes.reason === 'not_configured') {
-      res.json({
-        ok: true,
-        savedToSheet: false,
-        note: 'บันทึกข้อความลงสมุดเยี่ยมเรียบร้อยแล้วค่ะ (รอเจ้าของแอปวางลิงก์ Google Sheets Webhook เพื่อซิงก์ลง Sheet อัตโนมัติ)',
-      });
-      return;
-    }
-
-    res.status(502).json({ error: `ไม่สามารถบันทึกลง Google Sheets ได้ในขณะนี้ (${sheetRes.reason})` });
   });
 
   // Live stock quote + 5Y daily OHLCV proxy + live P/E with graceful fallback signal

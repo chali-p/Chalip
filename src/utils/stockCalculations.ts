@@ -214,8 +214,8 @@ export function getPeVisual(currentPe?: number | null) {
     return {
       hasPe: false,
       label: 'N/A · ยังขาดทุน',
-      badgeClass: 'bg-[#F3F4F6] text-[#4B5563] border-[#D1D5DB]',
-      dotClass: 'bg-[#6B7280]',
+      badgeClass: 'bg-[#FCEFF3] text-[#6B535D] border-[#ECC7D4]',
+      dotClass: 'bg-[#8F747F]',
       summaryText: 'บริษัทยังขาดทุน (ยังคำนวณระยะเวลาคืนทุนไม่ได้)',
       gaugePct: null as number | null,
     };
@@ -228,8 +228,8 @@ export function getPeVisual(currentPe?: number | null) {
     return {
       hasPe: true,
       label: 'ราคาถูก/คืนทุนไว',
-      badgeClass: 'bg-[#ECFDF5] text-[#15803D] border-[#A7F3D0]',
-      dotClass: 'bg-[#22C55E]',
+      badgeClass: 'bg-[#EEF5F0] text-[#356349] border-[#C5DEC9]',
+      dotClass: 'bg-[#4F755F]',
       summaryText: yearsText,
       gaugePct,
     };
@@ -238,8 +238,8 @@ export function getPeVisual(currentPe?: number | null) {
     return {
       hasPe: true,
       label: 'ราคากลางๆ',
-      badgeClass: 'bg-[#FFFBEB] text-[#B45309] border-[#FDE68A]',
-      dotClass: 'bg-[#F59E0B]',
+      badgeClass: 'bg-[#FAF4E6] text-[#8A6222] border-[#E7D6AC]',
+      dotClass: 'bg-[#C4923B]',
       summaryText: yearsText,
       gaugePct,
     };
@@ -247,8 +247,8 @@ export function getPeVisual(currentPe?: number | null) {
   return {
     hasPe: true,
     label: 'ราคาเริ่มแพง',
-    badgeClass: 'bg-[#FFF1F2] text-[#BE123C] border-[#FECDD3]',
-    dotClass: 'bg-[#EF4444]',
+    badgeClass: 'bg-[#FCEEEF] text-[#9E3B4D] border-[#ECC5CC]',
+    dotClass: 'bg-[#BA5265]',
     summaryText: yearsText,
     gaugePct,
   };

@@ -6,41 +6,66 @@ import {
   CheckCircle2,
   AlertCircle,
   LogOut,
-  RotateCcw,
-  FileSpreadsheet,
   QrCode,
   Copy,
   RefreshCw,
   Send,
+  Fingerprint,
+  Eye,
+  EyeOff,
+  Delete,
+  Trash2,
+  Smartphone,
 } from 'lucide-react';
+import { isWebAuthnSupported, type PasskeySummary } from '../utils/passkeyClient';
+import { ChaliProfileFrame } from './ChaliProfileFrame';
 
 interface UnlockModalProps {
   open: boolean;
   onClose: () => void;
   onUnlock: (passcode: string) => Promise<void>;
+  onPasskeyUnlock?: () => Promise<void>;
+  hasPasskeys?: boolean;
   needsPasscodeSetup?: boolean;
   onClaimPasscode?: (passcode: string) => Promise<void>;
-  avatarDataUrl?: string | null;
 }
-
-const DEFAULT_AVATAR = '/src/assets/images/avatar_chali_default_1795736465408.jpg';
 
 export const UnlockModal: React.FC<UnlockModalProps> = ({
   open,
   onClose,
   onUnlock,
+  onPasskeyUnlock,
+  hasPasskeys = false,
   needsPasscodeSetup = false,
   onClaimPasscode,
-  avatarDataUrl,
 }) => {
   const [passcode, setPasscode] = useState('');
   const [confirmPasscode, setConfirmPasscode] = useState('');
+  const [showPasscode, setShowPasscode] = useState(false);
+  const [pinPadMode, setPinPadMode] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [passkeyLoading, setPasskeyLoading] = useState(false);
   const [error, setError] = useState('');
 
   if (!open) return null;
 
   const isClaimMode = Boolean(needsPasscodeSetup && onClaimPasscode);
+  const canUsePasskey = Boolean(!isClaimMode && hasPasskeys && onPasskeyUnlock && isWebAuthnSupported());
+
+  const handlePasskeyClick = async () => {
+    if (!onPasskeyUnlock) return;
+    setError('');
+    setPasskeyLoading(true);
+    try {
+      await onPasskeyUnlock();
+      setPasscode('');
+      onClose();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'ไม่สามารถปลดล็อกด้วย Passkey ได้ค่ะ');
+    } finally {
+      setPasskeyLoading(false);
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -49,7 +74,7 @@ export const UnlockModal: React.FC<UnlockModalProps> = ({
     if (isClaimMode && onClaimPasscode) {
       const trimmed = passcode.trim();
       if (trimmed.length < 4 || trimmed.length > 32) {
-        setError('กรุณาตั้งรหัสผ่านความยาว 4–32 ตัวอักษรค่ะ');
+        setError('กรุณาตั้งรหัสผ่านหรือ PIN ความยาว 4–32 ตัวอักษรค่ะ');
         return;
       }
       if (trimmed !== confirmPasscode.trim()) {
@@ -82,85 +107,156 @@ export const UnlockModal: React.FC<UnlockModalProps> = ({
     }
   };
 
+  const appendPinDigit = (digit: string) => {
+    setError('');
+    setPasscode((prev) => (prev.length < 12 ? `${prev}${digit}` : prev));
+  };
+
+  const backspacePin = () => {
+    setError('');
+    setPasscode((prev) => prev.slice(0, -1));
+  };
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#36222B]/40 backdrop-blur-xs">
-      <div className="w-full max-w-md bg-white border border-[#F2DAE3] rounded-2xl shadow-xl p-6 space-y-5">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#33242A]/35 backdrop-blur-xs">
+      <div className="w-full max-w-md bg-[#FFFCFD] border border-[#F2D8E1] rounded-2xl shadow-xl p-6 space-y-5">
         <div className="flex items-start justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <div className="w-12 h-12 rounded-full overflow-hidden border-2 border-[#E7B6C8] bg-[#FFF0F5] shrink-0">
-              <img
-                src={avatarDataUrl || DEFAULT_AVATAR}
-                alt="Chali Profile"
-                referrerPolicy="no-referrer"
-                className="w-full h-full object-cover"
-              />
-            </div>
+          <div className="flex items-center gap-3.5">
+            <ChaliProfileFrame size="modal" />
             <div>
-              <h2 className="text-lg font-bold text-[#36222B]">
-                {isClaimMode ? 'ตั้งรหัสเข้าสู่ระบบครั้งแรก' : 'เข้าสู่ระบบส่วนตัว (Chali Only)'}
+              <h2 className="text-lg font-bold text-[#33242A]">
+                {isClaimMode ? 'ตั้ง PIN / รหัสผ่านครั้งแรก' : 'ปลดล็อกโหมดส่วนตัว (Chali)'}
               </h2>
-              <p className="text-xs text-[#7A5967]">
+              <p className="text-xs text-[#6B535D]">
                 {isClaimMode
-                  ? 'กำหนดรหัสผ่านส่วนตัวของเจ้าของระบบเพื่อล็อกพื้นที่วิเคราะห์หุ้นและตั้งค่า LINE'
-                  : 'กรอกรหัสผ่านส่วนตัวเพื่อเข้าดูกราฟหุ้น เรดาร์แจ้งเตือน LINE และตั้งค่าระบบ'}
+                  ? 'ตั้งเป็น PIN 4 หลักสั้นๆ หรือรหัสส่วนตัว (เข้าสู่ระบบแล้วจำเครื่องให้นาน 180 วัน)'
+                  : 'ล็อกอินครั้งเดียว ระบบจำการเชื่อมต่อไว้ให้นาน 180 วัน ไม่ต้องกรอกบ่อยค่ะ'}
               </p>
             </div>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 rounded-lg text-[#8C6474] hover:text-[#36222B] hover:bg-[#FFF2F6] cursor-pointer"
+            className="p-1.5 rounded-lg text-[#8F747F] hover:text-[#33242A] hover:bg-[#FCEBF0] cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
+        {/* 1-Click Passkey Biometrics Unlock */}
+        {canUsePasskey && (
+          <button
+            type="button"
+            onClick={handlePasskeyClick}
+            disabled={passkeyLoading || loading}
+            className="w-full py-3 px-4 rounded-xl bg-gradient-to-r from-[#D14B7B] to-[#EA7DA5] hover:from-[#BA3B69] hover:to-[#D14B7B] disabled:opacity-60 text-white text-xs sm:text-sm font-semibold shadow-xs flex items-center justify-center gap-2 transition-all cursor-pointer"
+          >
+            <Fingerprint className="w-5 h-5 shrink-0" />
+            <span>
+              {passkeyLoading
+                ? 'กำลังยืนยันตัวตนจากอุปกรณ์...'
+                : 'ปลดล็อก 1 คลิก (สแกนนิ้ว / สแกนหน้า / Passkey)'}
+            </span>
+          </button>
+        )}
+
         <form onSubmit={handleSubmit} className="space-y-4">
+          {!isClaimMode && (
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-semibold text-[#4D3841]">
+                {canUsePasskey ? 'หรือใส่รหัส / PIN ด้านล่าง' : 'รหัสผ่านหรือ PIN ส่วนตัว'}
+              </span>
+              <button
+                type="button"
+                onClick={() => setPinPadMode((v) => !v)}
+                className="text-[11px] font-semibold text-[#C73D6E] hover:underline cursor-pointer"
+              >
+                {pinPadMode ? 'สลับเป็นพิมพ์คีย์บอร์ด' : 'เปิดแป้นกด PIN ตัวเลข'}
+              </button>
+            </div>
+          )}
+
           <div>
-            <label htmlFor="admin-passcode-input" className="block text-xs font-semibold text-[#5C3D4A] mb-1.5">
-              {isClaimMode ? 'ตั้งรหัสผ่านใหม่ (4–32 ตัวอักษร)' : 'รหัสผ่านเข้าสู่ระบบ'}
-            </label>
-            <input
-              id="admin-passcode-input"
-              type="password"
-              autoFocus
-              required
-              minLength={isClaimMode ? 4 : 1}
-              maxLength={32}
-              value={passcode}
-              onChange={(e) => setPasscode(e.target.value)}
-              placeholder={isClaimMode ? 'กรอกรหัสผ่านที่ต้องการตั้ง' : 'กรอกรหัสผ่านของเจ้าของแอป'}
-              className="w-full h-11 px-4 rounded-xl bg-[#FFF9FB] border border-[#ECCAD7] text-sm font-mono tracking-widest text-[#36222B] focus:outline-none focus:border-[#B53866]"
-            />
+            {isClaimMode && (
+              <label htmlFor="admin-passcode-input" className="block text-xs font-semibold text-[#4D3841] mb-1.5">
+                ตั้งรหัสผ่าน หรือ PIN 4–32 ตัวอักษร
+              </label>
+            )}
+            <div className="relative">
+              <input
+                id="admin-passcode-input"
+                type={showPasscode ? 'text' : 'password'}
+                inputMode={pinPadMode ? 'numeric' : 'text'}
+                autoFocus={!canUsePasskey}
+                required
+                minLength={isClaimMode ? 4 : 1}
+                maxLength={32}
+                value={passcode}
+                onChange={(e) => setPasscode(e.target.value)}
+                placeholder={isClaimMode ? 'เช่น 0902 หรือรหัสที่จำง่าย' : 'กรอกรหัสผ่าน / PIN'}
+                className="w-full h-11 pl-4 pr-10 rounded-xl bg-[#FDF0F4] border border-[#ECC7D4] text-sm font-mono tracking-widest text-[#33242A] focus:outline-none focus:border-[#D14B7B]"
+              />
+              <button
+                type="button"
+                onClick={() => setShowPasscode((v) => !v)}
+                aria-label={showPasscode ? 'ซ่อนรหัส' : 'แสดงรหัส'}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 text-[#8F747F] hover:text-[#C73D6E] cursor-pointer"
+              >
+                {showPasscode ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+              </button>
+            </div>
           </div>
+
+          {pinPadMode && !isClaimMode && (
+            <div className="grid grid-cols-3 gap-2 pt-1">
+              {['1', '2', '3', '4', '5', '6', '7', '8', '9', 'ล้าง', '0', 'ลบ'].map((key) => (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => {
+                    if (key === 'ล้าง') {
+                      setPasscode('');
+                    } else if (key === 'ลบ') {
+                      backspacePin();
+                    } else {
+                      appendPinDigit(key);
+                    }
+                  }}
+                  className="h-11 rounded-xl border border-[#ECC7D4] bg-[#FDF0F4] hover:bg-[#FDEAF1] hover:border-[#D14B7B] text-sm font-bold text-[#33242A] flex items-center justify-center transition-colors cursor-pointer"
+                >
+                  {key === 'ลบ' ? <Delete className="w-4 h-4 text-[#8F747F]" /> : key}
+                </button>
+              ))}
+            </div>
+          )}
 
           {isClaimMode && (
             <div>
-              <label htmlFor="admin-passcode-confirm" className="block text-xs font-semibold text-[#5C3D4A] mb-1.5">
-                ยืนยันรหัสผ่านอีกครั้ง
+              <label htmlFor="admin-passcode-confirm" className="block text-xs font-semibold text-[#4D3841] mb-1.5">
+                ยืนยันรหัสผ่าน / PIN อีกครั้ง
               </label>
               <input
                 id="admin-passcode-confirm"
-                type="password"
+                type={showPasscode ? 'text' : 'password'}
                 required
                 minLength={4}
                 maxLength={32}
                 value={confirmPasscode}
                 onChange={(e) => setConfirmPasscode(e.target.value)}
-                placeholder="พิมพ์รหัสผ่านเดิมซ้ำอีกครั้ง"
-                className="w-full h-11 px-4 rounded-xl bg-[#FFF9FB] border border-[#ECCAD7] text-sm font-mono tracking-widest text-[#36222B] focus:outline-none focus:border-[#B53866]"
+                placeholder="พิมพ์ซ้ำอีกครั้ง"
+                className="w-full h-11 px-4 rounded-xl bg-[#FDF0F4] border border-[#ECC7D4] text-sm font-mono tracking-widest text-[#33242A] focus:outline-none focus:border-[#D14B7B]"
               />
             </div>
           )}
 
-          <p className="text-[11px] text-[#8C6474]">
+          <p className="text-[11px] text-[#8F747F]">
             {isClaimMode
-              ? 'รหัสผ่านจะถูกเข้ารหัสอย่างปลอดภัยบนเซิร์ฟเวอร์ และเปลี่ยนใหม่ได้ภายหลังในหน้าตั้งค่า'
-              : 'สามารถเปลี่ยนรหัสผ่านส่วนตัวได้ตลอดเวลาในหน้าตั้งค่าหลังเข้าสู่ระบบค่ะ'}
+              ? 'หลังเข้าสู่ระบบ สามารถเปลี่ยนเป็น PIN สั้นๆ หรือเพิ่มสแกนนิ้ว/Face ID (1 คลิก) ในหน้าตั้งค่าได้ค่ะ'
+              : 'สามารถตั้ง Passkey (สแกนนิ้ว / Windows Hello) หรือเปลี่ยนเป็น PIN 4 หลักได้ในหน้าตั้งค่าค่ะ'}
           </p>
 
           {error && (
-            <div className="flex items-center gap-2 text-xs text-[#BE123C] bg-[#FFF1F2] border border-[#FECDD3] rounded-lg px-3 py-2">
+            <div className="flex items-center gap-2 text-xs text-[#9E3B4D] bg-[#FCEEEF] border border-[#ECC5CC] rounded-lg px-3 py-2">
               <AlertCircle className="w-4 h-4 shrink-0" />
               <span>{error}</span>
             </div>
@@ -170,14 +266,14 @@ export const UnlockModal: React.FC<UnlockModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 rounded-xl border border-[#E5C1CE] text-xs font-semibold text-[#6F4C5B] hover:bg-[#FFF2F6] cursor-pointer"
+              className="px-4 py-2 rounded-xl border border-[#ECC7D4] text-xs font-semibold text-[#6B535D] hover:bg-[#FCEBF0] cursor-pointer"
             >
               ยกเลิก
             </button>
             <button
               type="submit"
-              disabled={loading || !passcode.trim() || (isClaimMode && !confirmPasscode.trim())}
-              className="px-5 py-2 rounded-xl bg-[#B53866] hover:bg-[#9E2E58] disabled:opacity-60 text-white text-xs font-semibold cursor-pointer"
+              disabled={loading || passkeyLoading || !passcode.trim() || (isClaimMode && !confirmPasscode.trim())}
+              className="px-5 py-2 rounded-xl bg-[#D14B7B] hover:bg-[#BA3B69] disabled:opacity-60 text-white text-xs font-semibold cursor-pointer"
             >
               {loading
                 ? 'กำลังบันทึก...'
@@ -192,34 +288,22 @@ export const UnlockModal: React.FC<UnlockModalProps> = ({
   );
 };
 
-export interface RecentNote {
-  id: string;
-  senderName: string;
-  message: string;
-  sentAt: string;
-  savedToSheet?: boolean;
-}
-
 interface AdminSettingsPanelProps {
   embedded?: boolean;
   onClose?: () => void;
   lineConfigured: boolean;
   maskedUserId: string;
-  sheetConfigured: boolean;
-  maskedSheetUrl: string;
   hasEnvPasscode: boolean;
   dailyQrPasscode: string;
   dailyQrDate: string;
-  recentNotes: RecentNote[];
-  hasCustomAvatar: boolean;
+  passkeys?: PasskeySummary[];
+  onRegisterPasskey?: () => Promise<void>;
+  onDeletePasskey?: (id: string) => Promise<void>;
   onSaveLineSettings: (token: string, userId: string) => Promise<void>;
   onTestLine: () => Promise<void>;
   onRotateDailyQr: () => Promise<void>;
   onNotifyDailyQr: () => Promise<void>;
-  onSaveSheetWebhook: (webhookUrl: string) => Promise<void>;
-  onTestSheet: () => Promise<void>;
   onChangePasscode: (currentPasscode: string, newPasscode: string) => Promise<void>;
-  onResetAvatar: () => Promise<void>;
   onLockAdmin: () => void;
 }
 
@@ -228,21 +312,17 @@ export const AdminSettingsContent: React.FC<AdminSettingsPanelProps> = ({
   onClose,
   lineConfigured,
   maskedUserId,
-  sheetConfigured,
-  maskedSheetUrl,
   hasEnvPasscode,
   dailyQrPasscode,
   dailyQrDate,
-  recentNotes,
-  hasCustomAvatar,
+  passkeys = [],
+  onRegisterPasskey,
+  onDeletePasskey,
   onSaveLineSettings,
   onTestLine,
   onRotateDailyQr,
   onNotifyDailyQr,
-  onSaveSheetWebhook,
-  onTestSheet,
   onChangePasscode,
-  onResetAvatar,
   onLockAdmin,
 }) => {
   const [channelToken, setChannelToken] = useState('');
@@ -256,14 +336,14 @@ export const AdminSettingsContent: React.FC<AdminSettingsPanelProps> = ({
   const [notifyingQr, setNotifyingQr] = useState(false);
   const [copiedQr, setCopiedQr] = useState(false);
 
-  const [sheetWebhookUrl, setSheetWebhookUrl] = useState('');
-  const [sheetFeedback, setSheetFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
-  const [savingSheet, setSavingSheet] = useState(false);
-  const [testingSheet, setTestingSheet] = useState(false);
+  const [passkeyFeedback, setPasskeyFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+  const [registeringPasskey, setRegisteringPasskey] = useState(false);
+  const [deletingPasskeyId, setDeletingPasskeyId] = useState<string | null>(null);
 
   const [currentPass, setCurrentPass] = useState('');
   const [newPass, setNewPass] = useState('');
   const [confirmPass, setConfirmPass] = useState('');
+  const [showNewPass, setShowNewPass] = useState(false);
   const [passFeedback, setPassFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [savingPass, setSavingPass] = useState(false);
 
@@ -305,41 +385,6 @@ export const AdminSettingsContent: React.FC<AdminSettingsPanelProps> = ({
     }
   };
 
-  const handleSaveSheet = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!sheetWebhookUrl.trim()) return;
-    setSavingSheet(true);
-    setSheetFeedback(null);
-    try {
-      await onSaveSheetWebhook(sheetWebhookUrl.trim());
-      setSheetWebhookUrl('');
-      setSheetFeedback({ type: 'ok', text: 'บันทึกลิงก์ GOOGLE_SHEET_WEBHOOK_URL เรียบร้อยแล้วค่ะ' });
-    } catch (err) {
-      setSheetFeedback({
-        type: 'err',
-        text: err instanceof Error ? err.message : 'บันทึกลิงก์ไม่สำเร็จค่ะ',
-      });
-    } finally {
-      setSavingSheet(false);
-    }
-  };
-
-  const handleTestSheet = async () => {
-    setTestingSheet(true);
-    setSheetFeedback(null);
-    try {
-      await onTestSheet();
-      setSheetFeedback({ type: 'ok', text: 'ทดสอบส่งข้อความลง Google Sheets สำเร็จแล้วค่ะ!' });
-    } catch (err) {
-      setSheetFeedback({
-        type: 'err',
-        text: err instanceof Error ? err.message : 'ทดสอบส่งลง Sheet ไม่สำเร็จค่ะ',
-      });
-    } finally {
-      setTestingSheet(false);
-    }
-  };
-
   const handlePassSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setPassFeedback(null);
@@ -368,22 +413,22 @@ export const AdminSettingsContent: React.FC<AdminSettingsPanelProps> = ({
     <div
       className={
         embedded
-          ? 'bg-white border border-[#F2DAE3] rounded-2xl p-6 space-y-6'
-          : 'w-full max-w-2xl max-h-[90vh] overflow-y-auto bg-white border border-[#F2DAE3] rounded-2xl shadow-xl p-6 space-y-6'
+          ? 'bg-[#FFFCFD] border border-[#F2D8E1] rounded-2xl p-6 space-y-6'
+          : 'w-full max-w-2xl max-h-[90vh] overflow-y-auto bg-[#FFFCFD] border border-[#F2D8E1] rounded-2xl shadow-xl p-6 space-y-6'
       }
     >
-      <div className="flex items-start justify-between gap-3 pb-4 border-b border-[#F6E6EC]">
+      <div className="flex items-start justify-between gap-3 pb-4 border-b border-[#F5E2E9]">
         <div>
-          <h2 className="text-xl font-bold text-[#36222B]">ตั้งค่าการเชื่อมต่อ (Admin Settings)</h2>
-          <p className="text-xs text-[#7A5967] mt-0.5">
-            จัดการค่า LINE_USER_ID, CHANNEL_ACCESS_TOKEN (บอท chalip) และ GOOGLE_SHEET_WEBHOOK_URL อย่างปลอดภัยบนเซิร์ฟเวอร์
+          <h2 className="text-xl font-bold text-[#33242A]">ตั้งค่าการเชื่อมต่อ (Admin Settings)</h2>
+          <p className="text-xs text-[#6B535D] mt-0.5">
+            จัดการค่า LINE_USER_ID, CHANNEL_ACCESS_TOKEN (บอท chalip) และวิธีล็อกอินอย่างปลอดภัยบนเซิร์ฟเวอร์
           </p>
         </div>
         {onClose && (
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 rounded-lg text-[#8C6474] hover:text-[#36222B] hover:bg-[#FFF2F6] cursor-pointer"
+            className="p-1.5 rounded-lg text-[#8F747F] hover:text-[#33242A] hover:bg-[#FCEBF0] cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
@@ -391,21 +436,21 @@ export const AdminSettingsContent: React.FC<AdminSettingsPanelProps> = ({
       </div>
 
       {/* Section 0: Daily Auto-Rotating QR LINE Passcode */}
-      <div className="bg-[#FFF4F8] border border-[#F0CFE0] rounded-2xl p-4 sm:p-5 space-y-3">
+      <div className="bg-[#FDEAF1] border border-[#F0C2D3] rounded-2xl p-4 sm:p-5 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2 text-sm font-bold text-[#36222B]">
-            <QrCode className="w-4 h-4 text-[#B53866]" />
+          <div className="flex items-center gap-2 text-sm font-bold text-[#33242A]">
+            <QrCode className="w-4 h-4 text-[#C73D6E]" />
             <span>รหัสลับเปิด QR LINE หน้าแรก (เปลี่ยนอัตโนมัติทุกวัน)</span>
           </div>
-          <span className="text-xs font-mono text-[#7A5967]">
+          <span className="text-xs font-mono text-[#6B535D]">
             ประจำวันที่ {dailyQrDate || 'วันนี้'} (เวลาไทย)
           </span>
         </div>
 
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white border border-[#ECCAD7] rounded-xl p-3.5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-[#FFFCFD] border border-[#F0C2D3] rounded-xl p-3.5">
           <div>
-            <div className="text-[11px] font-medium text-[#8C6474]">รหัสผ่านสำหรับเปิด QR LINE วันนี้</div>
-            <div className="text-2xl font-bold font-mono tracking-[0.25em] text-[#B53866] mt-0.5 tabular-nums">
+            <div className="text-[11px] font-medium text-[#8F747F]">รหัสผ่านสำหรับเปิด QR LINE วันนี้</div>
+            <div className="text-2xl font-bold font-mono tracking-[0.25em] text-[#C73D6E] mt-0.5 tabular-nums">
               {dailyQrPasscode || '••••••'}
             </div>
           </div>
@@ -419,7 +464,7 @@ export const AdminSettingsContent: React.FC<AdminSettingsPanelProps> = ({
                 setCopiedQr(true);
                 window.setTimeout(() => setCopiedQr(false), 1800);
               }}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#FFF2F6] border border-[#ECCAD7] hover:border-[#B53866] text-xs font-semibold text-[#B53866] cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#FDEAF1] border border-[#F0C2D3] hover:border-[#D14B7B] text-xs font-semibold text-[#C73D6E] cursor-pointer"
             >
               <Copy className="w-3.5 h-3.5" />
               <span>{copiedQr ? 'คัดลอกแล้ว!' : 'คัดลอกรหัส'}</span>
@@ -443,7 +488,7 @@ export const AdminSettingsContent: React.FC<AdminSettingsPanelProps> = ({
                   setNotifyingQr(false);
                 }
               }}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#B53866] hover:bg-[#9E2E58] disabled:opacity-60 text-xs font-semibold text-white cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#D14B7B] hover:bg-[#BA3B69] disabled:opacity-60 text-xs font-semibold text-white cursor-pointer"
             >
               <Send className="w-3.5 h-3.5" />
               <span>{notifyingQr ? 'กำลังส่ง...' : 'ส่งรหัสเข้า LINE'}</span>
@@ -467,7 +512,7 @@ export const AdminSettingsContent: React.FC<AdminSettingsPanelProps> = ({
                   setRotatingQr(false);
                 }
               }}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white border border-[#E5C1CE] hover:border-[#B53866] text-xs font-semibold text-[#6F4C5B] cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#FFFCFD] border border-[#ECC7D4] hover:border-[#D14B7B] text-xs font-semibold text-[#6B535D] cursor-pointer"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${rotatingQr ? 'animate-spin' : ''}`} />
               <span>สุ่มรหัสใหม่ทันที</span>
@@ -479,8 +524,8 @@ export const AdminSettingsContent: React.FC<AdminSettingsPanelProps> = ({
           <div
             className={`flex items-center gap-2 text-xs px-3 py-2 rounded-lg border ${
               qrFeedback.type === 'ok'
-                ? 'bg-[#F0FDF4] border-[#BBF7D0] text-[#15803D]'
-                : 'bg-[#FFF1F2] border-[#FECDD3] text-[#BE123C]'
+                ? 'bg-[#EEF5F0] border-[#C5DEC9] text-[#356349]'
+                : 'bg-[#FCEEEF] border-[#ECC5CC] text-[#9E3B4D]'
             }`}
           >
             {qrFeedback.type === 'ok' ? (
@@ -492,7 +537,7 @@ export const AdminSettingsContent: React.FC<AdminSettingsPanelProps> = ({
           </div>
         )}
 
-        <p className="text-[11px] text-[#7A5967]">
+        <p className="text-[11px] text-[#6B535D]">
           ระบบเปลี่ยนรหัสลับใหม่ให้อัตโนมัติทุกวันเวลา 00:00 น. (เวลาไทย) และจะส่งรหัสใหม่เข้า LINE ให้อัตโนมัติเมื่อตั้งค่า LINE ด้านล่างไว้ค่ะ
         </p>
       </div>
@@ -500,18 +545,18 @@ export const AdminSettingsContent: React.FC<AdminSettingsPanelProps> = ({
       {/* Section 1: Private LINE Messaging API */}
       <form onSubmit={handleSaveLine} className="space-y-3.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2 text-sm font-bold text-[#36222B]">
-            <MessageCircle className="w-4 h-4 text-[#B53866]" />
+          <div className="flex items-center gap-2 text-sm font-bold text-[#33242A]">
+            <MessageCircle className="w-4 h-4 text-[#C73D6E]" />
             <span>LINE Messaging API (บอท chalip · ส่วนตัว)</span>
           </div>
-          <span className="text-xs font-medium text-[#6F4C5B]">
+          <span className="text-xs font-medium text-[#6B535D]">
             {lineConfigured ? `เชื่อมต่อแล้ว (LINE_USER_ID: ${maskedUserId || 'Configured'})` : 'ยังไม่ได้ตั้งค่า Token'}
           </span>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
-            <label className="block text-xs font-semibold text-[#5C3D4A] mb-1">
+            <label className="block text-xs font-semibold text-[#4D3841] mb-1">
               CHANNEL_ACCESS_TOKEN
             </label>
             <input
@@ -519,17 +564,17 @@ export const AdminSettingsContent: React.FC<AdminSettingsPanelProps> = ({
               value={channelToken}
               onChange={(e) => setChannelToken(e.target.value)}
               placeholder={lineConfigured ? '•••••••• (ใส่ใหม่เพื่อเปลี่ยน)' : 'วาง Channel Access Token'}
-              className="w-full h-10 px-3 rounded-xl bg-[#FFF9FB] border border-[#ECCAD7] text-xs font-mono text-[#36222B] focus:outline-none focus:border-[#B53866]"
+              className="w-full h-10 px-3 rounded-xl bg-[#FDF0F4] border border-[#ECC7D4] text-xs font-mono text-[#33242A] focus:outline-none focus:border-[#D14B7B]"
             />
           </div>
           <div>
-            <label className="block text-xs font-semibold text-[#5C3D4A] mb-1">LINE_USER_ID</label>
+            <label className="block text-xs font-semibold text-[#4D3841] mb-1">LINE_USER_ID</label>
             <input
               type="text"
               value={userId}
               onChange={(e) => setUserId(e.target.value)}
               placeholder={lineConfigured ? maskedUserId : 'เช่น U1234abcd...'}
-              className="w-full h-10 px-3 rounded-xl bg-[#FFF9FB] border border-[#ECCAD7] text-xs font-mono text-[#36222B] focus:outline-none focus:border-[#B53866]"
+              className="w-full h-10 px-3 rounded-xl bg-[#FDF0F4] border border-[#ECC7D4] text-xs font-mono text-[#33242A] focus:outline-none focus:border-[#D14B7B]"
             />
           </div>
         </div>
@@ -538,8 +583,8 @@ export const AdminSettingsContent: React.FC<AdminSettingsPanelProps> = ({
           <div
             className={`flex items-center gap-2 text-xs px-3 py-2 rounded-lg border ${
               lineFeedback.type === 'ok'
-                ? 'bg-[#F0FDF4] border-[#BBF7D0] text-[#15803D]'
-                : 'bg-[#FFF1F2] border-[#FECDD3] text-[#BE123C]'
+                ? 'bg-[#EEF5F0] border-[#C5DEC9] text-[#356349]'
+                : 'bg-[#FCEEEF] border-[#ECC5CC] text-[#9E3B4D]'
             }`}
           >
             {lineFeedback.type === 'ok' ? (
@@ -555,7 +600,7 @@ export const AdminSettingsContent: React.FC<AdminSettingsPanelProps> = ({
           <button
             type="submit"
             disabled={savingLine || (!channelToken.trim() && !userId.trim())}
-            className="px-4 py-2 rounded-xl bg-[#B53866] hover:bg-[#9E2E58] disabled:opacity-60 text-white text-xs font-semibold cursor-pointer"
+            className="px-4 py-2 rounded-xl bg-[#D14B7B] hover:bg-[#BA3B69] disabled:opacity-60 text-white text-xs font-semibold cursor-pointer"
           >
             {savingLine ? 'กำลังบันทึก...' : 'บันทึก LINE Config'}
           </button>
@@ -563,178 +608,194 @@ export const AdminSettingsContent: React.FC<AdminSettingsPanelProps> = ({
             type="button"
             onClick={handleTestLine}
             disabled={testingLine}
-            className="px-4 py-2 rounded-xl bg-[#FFF2F6] border border-[#ECCAD7] hover:border-[#B53866] text-[#B53866] text-xs font-semibold cursor-pointer"
+            className="px-4 py-2 rounded-xl bg-[#FDEAF1] border border-[#F0C2D3] hover:border-[#D14B7B] text-[#C73D6E] text-xs font-semibold cursor-pointer"
           >
             {testingLine ? 'กำลังส่งทดสอบ...' : 'ทดสอบส่งแจ้งเตือนเข้า LINE (Test LINE Notification)'}
           </button>
         </div>
       </form>
 
-      {/* Section 2: Google Sheets Webhook */}
-      <form onSubmit={handleSaveSheet} className="pt-5 border-t border-[#F6E6EC] space-y-3.5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2 text-sm font-bold text-[#36222B]">
-            <FileSpreadsheet className="w-4 h-4 text-[#B53866]" />
-            <span>GOOGLE_SHEET_WEBHOOK_URL (Google Apps Script Web App)</span>
+      {/* Section 3: Solo Login — 1-Tap Passkey + Quick 4-Digit PIN */}
+      <div className="pt-5 border-t border-[#F5E2E9] space-y-4">
+        <div className="space-y-1">
+          <div className="flex items-center gap-2 text-sm font-bold text-[#33242A]">
+            <Fingerprint className="w-4 h-4 text-[#C73D6E]" />
+            <span>วิธีล็อกอินสำหรับเจ้าของคนเดียว (Solo Login · จำเครื่อง 180 วัน)</span>
           </div>
-          <span className="text-xs font-medium text-[#6F4C5B]">
-            {sheetConfigured ? `เชื่อมต่อแล้ว (${maskedSheetUrl})` : 'ยังไม่ได้วางลิงก์ Web App'}
-          </span>
-        </div>
-
-        <div>
-          <label htmlFor="sheet-webhook-input" className="block text-xs font-semibold text-[#5C3D4A] mb-1">
-            ลิงก์ Google Apps Script Web App URL
-          </label>
-          <input
-            id="sheet-webhook-input"
-            type="url"
-            value={sheetWebhookUrl}
-            onChange={(e) => setSheetWebhookUrl(e.target.value)}
-            placeholder={
-              sheetConfigured
-                ? maskedSheetUrl
-                : 'https://script.google.com/macros/s/AKfycb.../exec'
-            }
-            className="w-full h-10 px-3 rounded-xl bg-[#FFF9FB] border border-[#ECCAD7] text-xs font-mono text-[#36222B] focus:outline-none focus:border-[#B53866]"
-          />
-        </div>
-
-        {sheetFeedback && (
-          <div
-            className={`flex items-center gap-2 text-xs px-3 py-2 rounded-lg border ${
-              sheetFeedback.type === 'ok'
-                ? 'bg-[#F0FDF4] border-[#BBF7D0] text-[#15803D]'
-                : 'bg-[#FFF1F2] border-[#FECDD3] text-[#BE123C]'
-            }`}
-          >
-            {sheetFeedback.type === 'ok' ? (
-              <CheckCircle2 className="w-4 h-4 shrink-0" />
-            ) : (
-              <AlertCircle className="w-4 h-4 shrink-0" />
-            )}
-            <span>{sheetFeedback.text}</span>
-          </div>
-        )}
-
-        <div className="flex flex-wrap items-center gap-2.5">
-          <button
-            type="submit"
-            disabled={savingSheet || !sheetWebhookUrl.trim()}
-            className="px-4 py-2 rounded-xl bg-[#B53866] hover:bg-[#9E2E58] disabled:opacity-60 text-white text-xs font-semibold cursor-pointer"
-          >
-            {savingSheet ? 'กำลังบันทึก...' : 'บันทึกลิงก์ Google Sheet'}
-          </button>
-          <button
-            type="button"
-            onClick={handleTestSheet}
-            disabled={testingSheet}
-            className="px-4 py-2 rounded-xl bg-[#FFF2F6] border border-[#ECCAD7] hover:border-[#B53866] text-[#B53866] text-xs font-semibold cursor-pointer"
-          >
-            {testingSheet ? 'กำลังทดสอบ...' : 'ทดสอบส่งข้อความลง Sheet'}
-          </button>
-        </div>
-      </form>
-
-      {/* Section 3: Change Passcode */}
-      <form onSubmit={handlePassSubmit} className="pt-5 border-t border-[#F6E6EC] space-y-3.5">
-        <div className="flex items-center gap-2 text-sm font-bold text-[#36222B]">
-          <KeyRound className="w-4 h-4 text-[#B53866]" />
-          <span>เปลี่ยนรหัสลับ (ADMIN_PASSCODE)</span>
-        </div>
-
-        {hasEnvPasscode ? (
-          <p className="text-xs text-[#7A5967]">
-            ขณะนี้ระบบกำลังใช้รหัสลับที่ตั้งไว้ใน Secrets (ADMIN_PASSCODE)
+          <p className="text-xs text-[#6B535D]">
+            หน้ากราฟหุ้น P/E และ Top 50 เปิดดูได้ทันทีโดยไม่ต้องล็อกอิน ส่วนโหมดส่วนตัวจะจำการล็อกอินไว้ให้นาน 180 วัน หรือตั้งสแกนนิ้ว/Passkey เพื่อปลดล็อกใน 1 คลิกค่ะ
           </p>
-        ) : (
-          <>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-              <input
-                type="password"
-                required
-                value={currentPass}
-                onChange={(e) => setCurrentPass(e.target.value)}
-                placeholder="รหัสลับปัจจุบัน"
-                className="h-10 px-3 rounded-xl bg-[#FFF9FB] border border-[#ECCAD7] text-xs font-mono text-[#36222B] focus:outline-none focus:border-[#B53866]"
-              />
-              <input
-                type="password"
-                required
-                minLength={4}
-                maxLength={32}
-                value={newPass}
-                onChange={(e) => setNewPass(e.target.value)}
-                placeholder="รหัสลับใหม่ (4–32 ตัว)"
-                className="h-10 px-3 rounded-xl bg-[#FFF9FB] border border-[#ECCAD7] text-xs font-mono text-[#36222B] focus:outline-none focus:border-[#B53866]"
-              />
-              <input
-                type="password"
-                required
-                minLength={4}
-                maxLength={32}
-                value={confirmPass}
-                onChange={(e) => setConfirmPass(e.target.value)}
-                placeholder="ยืนยันรหัสลับใหม่"
-                className="h-10 px-3 rounded-xl bg-[#FFF9FB] border border-[#ECCAD7] text-xs font-mono text-[#36222B] focus:outline-none focus:border-[#B53866]"
-              />
+        </div>
+
+        {/* Passkey registration */}
+        {onRegisterPasskey && (
+          <div className="rounded-xl bg-[#FDF0F4] border border-[#F2D8E1] p-3.5 space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-xs font-bold text-[#33242A]">
+                <Smartphone className="w-4 h-4 text-[#C73D6E]" />
+                <span>ปลดล็อก 1 คลิกด้วย Passkey (สแกนนิ้ว / สแกนหน้า / Windows Hello)</span>
+              </div>
+              <button
+                type="button"
+                disabled={registeringPasskey || !isWebAuthnSupported()}
+                onClick={async () => {
+                  setRegisteringPasskey(true);
+                  setPasskeyFeedback(null);
+                  try {
+                    await onRegisterPasskey();
+                    setPasskeyFeedback({
+                      type: 'ok',
+                      text: 'บันทึก Passkey ของอุปกรณ์นี้เรียบร้อย! ครั้งหน้ากดปลดล็อก 1 คลิกได้เลยค่ะ',
+                    });
+                  } catch (err) {
+                    setPasskeyFeedback({
+                      type: 'err',
+                      text: err instanceof Error ? err.message : 'เพิ่ม Passkey ไม่สำเร็จค่ะ',
+                    });
+                  } finally {
+                    setRegisteringPasskey(false);
+                  }
+                }}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#D14B7B] hover:bg-[#BA3B69] disabled:opacity-60 text-white text-xs font-semibold cursor-pointer"
+              >
+                <Fingerprint className="w-3.5 h-3.5" />
+                <span>{registeringPasskey ? 'กำลังบันทึก...' : 'เพิ่ม Passkey เครื่องนี้'}</span>
+              </button>
             </div>
 
-            {passFeedback && (
-              <div
-                className={`flex items-center gap-2 text-xs px-3 py-2 rounded-lg border ${
-                  passFeedback.type === 'ok'
-                    ? 'bg-[#F0FDF4] border-[#BBF7D0] text-[#15803D]'
-                    : 'bg-[#FFF1F2] border-[#FECDD3] text-[#BE123C]'
-                }`}
-              >
-                <span>{passFeedback.text}</span>
+            {passkeys.length > 0 && (
+              <div className="space-y-1.5">
+                {passkeys.map((pk) => (
+                  <div
+                    key={pk.id}
+                    className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-[#FFFCFD] border border-[#ECC7D4] text-xs"
+                  >
+                    <div className="min-w-0">
+                      <span className="font-semibold text-[#33242A]">{pk.label}</span>
+                      <span className="text-[11px] text-[#8F747F] ml-2">({pk.rpId})</span>
+                    </div>
+                    {onDeletePasskey && (
+                      <button
+                        type="button"
+                        disabled={deletingPasskeyId === pk.id}
+                        onClick={async () => {
+                          setDeletingPasskeyId(pk.id);
+                          try {
+                            await onDeletePasskey(pk.id);
+                          } finally {
+                            setDeletingPasskeyId(null);
+                          }
+                        }}
+                        title="ลบ Passkey นี้"
+                        className="p-1 text-[#8F747F] hover:text-[#9E3B4D] cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+                ))}
               </div>
             )}
 
-            <button
-              type="submit"
-              disabled={savingPass}
-              className="px-4 py-2 rounded-xl bg-[#36222B] hover:bg-[#4F3240] text-white text-xs font-semibold cursor-pointer"
-            >
-              {savingPass ? 'กำลังอัปเดต...' : 'บันทึกรหัสลับใหม่'}
-            </button>
-          </>
-        )}
-      </form>
-
-      {/* Section 4: Recent Guestbook Notes */}
-      {recentNotes.length > 0 && (
-        <div className="pt-5 border-t border-[#F6E6EC] space-y-2.5">
-          <h3 className="text-sm font-bold text-[#36222B]">ข้อความล่าสุดจากสมุดเยี่ยม (Guestbook)</h3>
-          <div className="space-y-2 max-h-40 overflow-y-auto pr-1">
-            {recentNotes.map((n) => (
-              <div key={n.id} className="p-2.5 rounded-xl bg-[#FFF9FB] border border-[#F3DCE4] text-xs">
-                <div className="flex items-center justify-between text-[#7A5967]">
-                  <span className="font-semibold text-[#36222B]">{n.senderName}</span>
-                  <span>{n.savedToSheet ? 'บันทึกลง Google Sheets แล้ว' : 'เก็บไว้ในระบบ'}</span>
-                </div>
-                <p className="text-[#4C323E] mt-1">{n.message}</p>
+            {passkeyFeedback && (
+              <div
+                className={`flex items-center gap-2 text-xs px-3 py-2 rounded-lg border ${
+                  passkeyFeedback.type === 'ok'
+                    ? 'bg-[#EEF5F0] border-[#C5DEC9] text-[#356349]'
+                    : 'bg-[#FCEEEF] border-[#ECC5CC] text-[#9E3B4D]'
+                }`}
+              >
+                {passkeyFeedback.type === 'ok' ? (
+                  <CheckCircle2 className="w-4 h-4 shrink-0" />
+                ) : (
+                  <AlertCircle className="w-4 h-4 shrink-0" />
+                )}
+                <span>{passkeyFeedback.text}</span>
               </div>
-            ))}
+            )}
           </div>
-        </div>
-      )}
+        )}
+
+        <form onSubmit={handlePassSubmit} className="space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-xs font-bold text-[#33242A]">
+              <KeyRound className="w-4 h-4 text-[#C73D6E]" />
+              <span>ตั้งเป็น PIN ตัวเลข 4 หลัก หรือเปลี่ยนรหัสผ่าน</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowNewPass((v) => !v)}
+              className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#8F747F] hover:text-[#C73D6E] cursor-pointer"
+            >
+              {showNewPass ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+              <span>{showNewPass ? 'ซ่อนรหัส' : 'ดูตัวเลข'}</span>
+            </button>
+          </div>
+
+          {hasEnvPasscode ? (
+            <p className="text-xs text-[#6B535D]">
+              ขณะนี้ระบบกำลังใช้รหัสลับที่ตั้งไว้ใน Secrets (ADMIN_PASSCODE)
+            </p>
+          ) : (
+            <>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                <input
+                  type={showNewPass ? 'text' : 'password'}
+                  required
+                  value={currentPass}
+                  onChange={(e) => setCurrentPass(e.target.value)}
+                  placeholder="รหัส / PIN ปัจจุบัน"
+                  className="h-10 px-3 rounded-xl bg-[#FDF0F4] border border-[#ECC7D4] text-xs font-mono text-[#33242A] focus:outline-none focus:border-[#D14B7B]"
+                />
+                <input
+                  type={showNewPass ? 'text' : 'password'}
+                  required
+                  minLength={4}
+                  maxLength={32}
+                  value={newPass}
+                  onChange={(e) => setNewPass(e.target.value)}
+                  placeholder="PIN 4 หลัก หรือรหัสใหม่"
+                  className="h-10 px-3 rounded-xl bg-[#FDF0F4] border border-[#ECC7D4] text-xs font-mono text-[#33242A] focus:outline-none focus:border-[#D14B7B]"
+                />
+                <input
+                  type={showNewPass ? 'text' : 'password'}
+                  required
+                  minLength={4}
+                  maxLength={32}
+                  value={confirmPass}
+                  onChange={(e) => setConfirmPass(e.target.value)}
+                  placeholder="ยืนยัน PIN / รหัสใหม่"
+                  className="h-10 px-3 rounded-xl bg-[#FDF0F4] border border-[#ECC7D4] text-xs font-mono text-[#33242A] focus:outline-none focus:border-[#D14B7B]"
+                />
+              </div>
+
+              {passFeedback && (
+                <div
+                  className={`flex items-center gap-2 text-xs px-3 py-2 rounded-lg border ${
+                    passFeedback.type === 'ok'
+                      ? 'bg-[#EEF5F0] border-[#C5DEC9] text-[#356349]'
+                      : 'bg-[#FCEEEF] border-[#ECC5CC] text-[#9E3B4D]'
+                  }`}
+                >
+                  <span>{passFeedback.text}</span>
+                </div>
+              )}
+
+              <button
+                type="submit"
+                disabled={savingPass}
+                className="px-4 py-2 rounded-xl bg-[#33242A] hover:bg-[#4D3841] text-white text-xs font-semibold cursor-pointer"
+              >
+                {savingPass ? 'กำลังอัปเดต...' : 'บันทึกรหัส / PIN ใหม่'}
+              </button>
+            </>
+          )}
+        </form>
+      </div>
 
       {/* Footer actions */}
-      <div className="pt-4 border-t border-[#F6E6EC] flex flex-wrap items-center justify-between gap-3">
-        {hasCustomAvatar ? (
-          <button
-            type="button"
-            onClick={onResetAvatar}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-[#E5C1CE] text-xs font-semibold text-[#6F4C5B] hover:text-[#B53866] cursor-pointer"
-          >
-            <RotateCcw className="w-3.5 h-3.5" />
-            <span>รีเซ็ตเป็นรูปการ์ตูนเริ่มต้น</span>
-          </button>
-        ) : (
-          <span className="text-xs text-[#8C6474]">คลิกที่รูปโปรไฟล์มุมขวาบนเพื่ออัปโหลดรูปใหม่ได้ทันที</span>
-        )}
+      <div className="pt-4 border-t border-[#F5E2E9] flex flex-wrap items-center justify-between gap-3">
+        <span className="text-xs text-[#8F747F]">รูปโปรไฟล์ของ Chali ถูกล็อกไว้ถาวรแล้วค่ะ</span>
 
         <button
           type="button"
@@ -742,7 +803,7 @@ export const AdminSettingsContent: React.FC<AdminSettingsPanelProps> = ({
             onLockAdmin();
             if (onClose) onClose();
           }}
-          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#FFF1F2] border border-[#FECDD3] text-xs font-semibold text-[#BE123C] hover:bg-[#FFE4E6] cursor-pointer"
+          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#FCEEEF] border border-[#ECC5CC] text-xs font-semibold text-[#9E3B4D] hover:bg-[#F7DFE2] cursor-pointer"
         >
           <LogOut className="w-3.5 h-3.5" />
           <span>ล็อกโหมดเจ้าของ (กลับสู่ Guest Mode)</span>
@@ -760,7 +821,7 @@ interface AdminSettingsModalProps extends Omit<AdminSettingsPanelProps, 'embedde
 export const AdminSettingsModal: React.FC<AdminSettingsModalProps> = ({ open, onClose, ...rest }) => {
   if (!open) return null;
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#36222B]/40 backdrop-blur-xs">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#33242A]/35 backdrop-blur-xs">
       <AdminSettingsContent {...rest} onClose={onClose} />
     </div>
   );

@@ -20,18 +20,18 @@ export const LiveNotificationBanner: React.FC<LiveNotificationBannerProps> = ({
       {notifications.map((item) => (
         <div
           key={item.id}
-          className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 rounded-xl bg-[#FFF0F5] border border-[#E9B7CA] text-sm"
+          className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 rounded-xl bg-[#FDEAF1] border border-[#F0C2D3] text-sm"
         >
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-8 h-8 rounded-lg bg-[#B53866] text-white flex items-center justify-center shrink-0">
+            <div className="w-8 h-8 rounded-lg bg-[#D14B7B] text-white flex items-center justify-center shrink-0">
               <Bell className="w-4 h-4" />
             </div>
             <div className="min-w-0">
-              <div className="font-semibold text-[#36222B] text-xs sm:text-sm">
+              <div className="font-semibold text-[#33242A] text-xs sm:text-sm">
                 {item.title}{' '}
-                <span className="font-normal text-[#7A5967]">· {item.timestamp}</span>
+                <span className="font-normal text-[#6B535D]">· {item.timestamp}</span>
               </div>
-              <p className="text-xs text-[#5C3D4A] truncate">{item.message}</p>
+              <p className="text-xs text-[#6B535D] truncate">{item.message}</p>
             </div>
           </div>
 
@@ -39,7 +39,7 @@ export const LiveNotificationBanner: React.FC<LiveNotificationBannerProps> = ({
             <button
               type="button"
               onClick={() => onSelectTicker(item.ticker)}
-              className="px-3 py-1.5 rounded-lg bg-white border border-[#E7B6C8] text-xs font-semibold text-[#B53866] hover:bg-[#FFF9FB] cursor-pointer whitespace-nowrap"
+              className="px-3 py-1.5 rounded-lg bg-[#FFFCFD] border border-[#F0C2D3] text-xs font-semibold text-[#C73D6E] hover:bg-[#FAD9E5] cursor-pointer whitespace-nowrap"
             >
               ดูกราฟ {item.ticker}
             </button>
@@ -47,7 +47,7 @@ export const LiveNotificationBanner: React.FC<LiveNotificationBannerProps> = ({
               type="button"
               onClick={() => onDismiss(item.id)}
               aria-label="ปิดการแจ้งเตือน"
-              className="p-1.5 rounded-lg text-[#8C6474] hover:text-[#36222B] cursor-pointer"
+              className="p-1.5 rounded-lg text-[#8F747F] hover:text-[#33242A] cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>

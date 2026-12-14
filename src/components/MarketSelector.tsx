@@ -180,7 +180,7 @@ export const MarketSelector: React.FC<MarketSelectorProps> = ({
             onClick={() => onChangeCollapsed(false)}
             aria-label="กางแถบวอลุ่มหุ้นออก"
             title="แตะเพื่อกางแถบวอลุ่มหุ้นออก"
-            className="flex flex-col items-center gap-1.5 py-3.5 px-2 rounded-l-2xl bg-[#B53866] hover:bg-[#9E2E58] text-white shadow-[-6px_4px_20px_-4px_rgba(181,56,102,0.4)] border border-r-0 border-[#F2DAE3] transition-transform cursor-pointer"
+            className="flex flex-col items-center gap-1.5 py-3.5 px-2 rounded-l-2xl bg-[#D14B7B] hover:bg-[#BA3B69] text-white shadow-[-4px_4px_18px_-4px_rgba(51,36,42,0.22)] border border-r-0 border-[#F0C2D3] transition-transform cursor-pointer"
           >
             <ChevronsLeft className="w-4 h-4 shrink-0" />
             <span className="text-[11px] font-bold [writing-mode:vertical-rl] tracking-wide">
@@ -195,11 +195,11 @@ export const MarketSelector: React.FC<MarketSelectorProps> = ({
         aria-label="แผงเลือกหุ้นและวอลุ่ม Top 50"
         aria-hidden={!isOpen || isCollapsed}
         style={{ width: `${drawerWidth}px` }}
-        className={`fixed inset-y-0 right-0 z-40 max-w-[95vw] bg-[#FFFDFB] border-l ${
+        className={`fixed inset-y-0 right-0 z-40 max-w-[95vw] bg-[#FFFCFD] border-l ${
           isResizing
-            ? 'border-[#B53866] select-none transition-none'
-            : 'border-[#ECCAD7] transition-all duration-200 ease-out'
-        } shadow-[-16px_0_40px_-14px_rgba(181,56,102,0.22)] flex flex-col ${
+            ? 'border-[#D14B7B] select-none transition-none'
+            : 'border-[#F2D8E1] transition-all duration-200 ease-out'
+        } shadow-[-14px_0_36px_-14px_rgba(51,36,42,0.14)] flex flex-col ${
           isOpen && !isCollapsed ? 'translate-x-0 pointer-events-auto' : 'translate-x-full pointer-events-none'
         }`}
       >
@@ -215,8 +215,8 @@ export const MarketSelector: React.FC<MarketSelectorProps> = ({
           <div
             className={`w-4 h-12 rounded-full border shadow-sm flex items-center justify-center transition-colors ${
               isResizing
-                ? 'bg-[#B53866] border-[#B53866] text-white'
-                : 'bg-white border-[#ECCAD7] text-[#B53866] group-hover:bg-[#FFF0F5] group-hover:border-[#B53866]'
+                ? 'bg-[#D14B7B] border-[#D14B7B] text-white'
+                : 'bg-[#FFFCFD] border-[#ECC7D4] text-[#C73D6E] group-hover:bg-[#FDEAF1] group-hover:border-[#D14B7B]'
             }`}
           >
             <GripVertical className="w-3 h-3" />
@@ -227,15 +227,15 @@ export const MarketSelector: React.FC<MarketSelectorProps> = ({
         <div
           className={`${
             isNarrow ? 'px-3 py-2.5 space-y-2' : 'px-4 sm:px-5 py-3.5 space-y-3'
-          } border-b border-[#F4DCE5] bg-[#FFF8FA] shrink-0`}
+          } border-b border-[#F2D8E1] bg-[#FCEBF0] shrink-0`}
         >
           <div className="flex items-center justify-between gap-2">
             <div className="min-w-0">
-              <h2 className={`${isNarrow ? 'text-xs' : 'text-sm sm:text-base'} font-bold text-[#36222B] truncate`}>
+              <h2 className={`${isNarrow ? 'text-xs' : 'text-sm sm:text-base'} font-bold text-[#33242A] truncate`}>
                 {isNarrow ? 'วอลุ่มตลาด' : 'เลือกหุ้นและวอลุ่มตลาด'}
               </h2>
               {!isNarrow && (
-                <p className="text-[11px] text-[#7A5967] truncate">
+                <p className="text-[11px] text-[#6B535D] truncate">
                   กราฟด้านซ้ายขยับปรับขนาดตามอัตโนมัติค่ะ
                 </p>
               )}
@@ -247,7 +247,7 @@ export const MarketSelector: React.FC<MarketSelectorProps> = ({
                 onClick={handleToggleCompactWidth}
                 aria-label={isNarrow ? 'ขยายความกว้างแถบวอลุ่ม' : 'ย่อความกว้างแถบวอลุ่ม'}
                 title={isNarrow ? 'ขยายแถบวอลุ่มให้กว้างขึ้น' : 'ย่อแถบวอลุ่มให้แคบลง'}
-                className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg text-[11px] font-semibold bg-white border border-[#ECCAD7] text-[#6F4C5B] hover:border-[#B53866] hover:text-[#B53866] transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg text-[11px] font-semibold bg-[#FFFCFD] border border-[#ECC7D4] text-[#6B535D] hover:border-[#D14B7B] hover:text-[#C73D6E] transition-colors cursor-pointer"
               >
                 {isNarrow ? (
                   <>
@@ -267,7 +267,7 @@ export const MarketSelector: React.FC<MarketSelectorProps> = ({
                 onClick={() => onChangeCollapsed(true)}
                 aria-label="พับเก็บแถบวอลุ่มไว้ขอบขวา"
                 title="พับเก็บแถบวอลุ่มไว้ขอบขวา"
-                className="inline-flex items-center justify-center p-1.5 rounded-lg bg-white border border-[#ECCAD7] text-[#6F4C5B] hover:border-[#B53866] hover:text-[#B53866] transition-colors cursor-pointer"
+                className="inline-flex items-center justify-center p-1.5 rounded-lg bg-[#FFFCFD] border border-[#ECC7D4] text-[#6B535D] hover:border-[#D14B7B] hover:text-[#C73D6E] transition-colors cursor-pointer"
               >
                 <PanelRightClose className="w-3.5 h-3.5" />
               </button>
@@ -277,7 +277,7 @@ export const MarketSelector: React.FC<MarketSelectorProps> = ({
                 onClick={onClose}
                 aria-label="ปิดแผงเลือกหุ้น"
                 title="ปิดแผงเลือกหุ้น"
-                className="inline-flex items-center justify-center p-1.5 rounded-lg bg-white border border-[#ECCAD7] text-[#6F4C5B] hover:border-[#B53866] hover:text-[#B53866] transition-colors cursor-pointer"
+                className="inline-flex items-center justify-center p-1.5 rounded-lg bg-[#FFFCFD] border border-[#ECC7D4] text-[#6B535D] hover:border-[#D14B7B] hover:text-[#C73D6E] transition-colors cursor-pointer"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
@@ -285,7 +285,7 @@ export const MarketSelector: React.FC<MarketSelectorProps> = ({
           </div>
 
           {/* Mode Switcher inside Drawer */}
-          <div className="grid grid-cols-3 gap-1 p-1 bg-[#FFF0F5] border border-[#F2DAE3] rounded-xl">
+          <div className="grid grid-cols-3 gap-1 p-1 bg-[#FADCE6] border border-[#F0C2D3] rounded-xl">
             {TAB_OPTIONS.map(({ id, label, shortLabel, Icon }) => {
               const active = activeTab === id;
               return (
@@ -297,8 +297,8 @@ export const MarketSelector: React.FC<MarketSelectorProps> = ({
                     isNarrow ? 'px-1.5 py-1.5 text-[11px]' : 'px-2 py-1.5 text-xs'
                   } rounded-lg font-semibold transition-colors whitespace-nowrap cursor-pointer ${
                     active
-                      ? 'bg-[#B53866] text-white shadow-sm'
-                      : 'text-[#6F4C5B] hover:text-[#B53866]'
+                      ? 'bg-[#D14B7B] text-white shadow-xs'
+                      : 'text-[#6B535D] hover:text-[#C73D6E]'
                   }`}
                 >
                   <Icon className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />
@@ -319,7 +319,7 @@ export const MarketSelector: React.FC<MarketSelectorProps> = ({
                 className={`flex ${isNarrow ? 'flex-col' : 'flex-col sm:flex-row'} gap-2`}
               >
                 <div className="relative flex-1">
-                  <Search className="w-4 h-4 text-[#9B7282] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <Search className="w-4 h-4 text-[#8F747F] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <input
                     ref={searchInputRef}
                     type="text"
@@ -327,20 +327,20 @@ export const MarketSelector: React.FC<MarketSelectorProps> = ({
                     onChange={(e) => setSearchInput(e.target.value)}
                     placeholder={isNarrow ? 'เช่น NVDA, PLTR' : 'พิมพ์ชื่อย่อ เช่น NVDA, PLTR, ONDS, BDMS.BK'}
                     aria-label="ค้นหาชื่อย่อหุ้น"
-                    className="w-full h-10 pl-9 pr-3 rounded-xl bg-white border border-[#ECCAD7] text-xs sm:text-sm text-[#36222B] placeholder:text-[#A47D8C] focus:outline-none focus:border-[#B53866] focus:ring-2 focus:ring-[#B53866]/15 uppercase"
+                    className="w-full h-10 pl-9 pr-3 rounded-xl bg-[#FDF0F4] border border-[#ECC7D4] text-xs sm:text-sm text-[#33242A] placeholder:text-[#A88E98] focus:outline-none focus:border-[#D14B7B] focus:ring-2 focus:ring-[#D14B7B]/15 uppercase"
                   />
                 </div>
                 <button
                   type="submit"
                   disabled={loadingTicker}
-                  className="h-10 px-4 rounded-xl bg-[#B53866] hover:bg-[#9E2E58] disabled:opacity-60 text-white text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  className="h-10 px-4 rounded-xl bg-[#D14B7B] hover:bg-[#BA3B69] disabled:opacity-60 text-white text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   {loadingTicker ? 'กำลังโหลด...' : 'ค้นหา'}
                 </button>
               </form>
 
               <div className="space-y-2">
-                <div className="text-xs font-semibold text-[#8C6474]">หุ้นแนะนำกดดูไว:</div>
+                <div className="text-xs font-semibold text-[#8F747F]">หุ้นแนะนำกดดูไว:</div>
                 <div className="flex flex-wrap gap-1.5">
                   {QUICK_PICKS.map((t) => {
                     const active = selectedTicker === t;
@@ -351,8 +351,8 @@ export const MarketSelector: React.FC<MarketSelectorProps> = ({
                         onClick={() => onSelectTicker(t)}
                         className={`px-2.5 py-1.5 rounded-lg text-xs font-mono font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                           active
-                            ? 'bg-[#B53866] text-white'
-                            : 'bg-[#FFF2F6] text-[#6F4C5B] border border-[#F0D5DF] hover:border-[#B53866] hover:text-[#B53866]'
+                            ? 'bg-[#D14B7B] text-white'
+                            : 'bg-[#FCEBF0] text-[#6B535D] border border-[#F0C2D3] hover:border-[#D14B7B] hover:text-[#C73D6E]'
                         }`}
                       >
                         {t}
@@ -368,8 +368,8 @@ export const MarketSelector: React.FC<MarketSelectorProps> = ({
           {(activeTab === 'global' || activeTab === 'us') && (
             <div className="flex-1 flex flex-col min-h-0 space-y-2.5">
               {!isNarrow && (
-                <div className="flex items-center gap-2 text-xs text-[#6F4C5B]">
-                  <TrendingUp className="w-4 h-4 text-[#B53866] shrink-0" />
+                <div className="flex items-center gap-2 text-xs text-[#6B535D]">
+                  <TrendingUp className="w-4 h-4 text-[#C73D6E] shrink-0" />
                   <span className="truncate">
                     {activeTab === 'global'
                       ? 'อันดับ 1–50 หุ้นที่มีปริมาณซื้อขายสูงสุดทั่วโลก'
@@ -379,28 +379,28 @@ export const MarketSelector: React.FC<MarketSelectorProps> = ({
               )}
 
               <div className="relative">
-                <Search className="w-3.5 h-3.5 text-[#9B7282] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <Search className="w-3.5 h-3.5 text-[#8F747F] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   type="text"
                   value={listFilter}
                   onChange={(e) => setListFilter(e.target.value)}
                   placeholder={isNarrow ? 'กรองหุ้น...' : 'กรองชื่อหุ้นในตาราง...'}
-                  className="w-full h-8 pl-8 pr-2.5 rounded-lg bg-white border border-[#ECCAD7] text-xs text-[#36222B] placeholder:text-[#A47D8C] focus:outline-none focus:border-[#B53866]"
+                  className="w-full h-8 pl-8 pr-2.5 rounded-lg bg-[#FDF0F4] border border-[#ECC7D4] text-xs text-[#33242A] placeholder:text-[#A88E98] focus:outline-none focus:border-[#D14B7B]"
                 />
               </div>
 
-              <div className="flex-1 min-h-0 border border-[#F3DCE4] rounded-xl overflow-hidden bg-white">
+              <div className="flex-1 min-h-0 border border-[#F2D8E1] rounded-xl overflow-hidden bg-[#FFFCFD]">
                 <div className="h-full overflow-y-auto">
                   {isNarrow ? (
                     <table className="w-full text-left border-collapse">
-                      <thead className="sticky top-0 z-10 bg-[#FFF2F6] border-b border-[#F3DCE4] text-[10px] font-semibold text-[#6F4C5B]">
+                      <thead className="sticky top-0 z-10 bg-[#FCEBF0] border-b border-[#F2D8E1] text-[10px] font-semibold text-[#6B535D]">
                         <tr>
                           <th className="py-2 pl-2 pr-1">หุ้น</th>
                           <th className="py-2 px-1 text-right">ราคา</th>
                           <th className="py-2 pl-1 pr-2 text-right">วอลุ่ม</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-[#F7E8EE] text-[11px]">
+                      <tbody className="divide-y divide-[#F7E3EA] text-[11px]">
                         {filteredList.map((stock) => {
                           const isSelected = stock.ticker === selectedTicker;
                           const isUp = stock.changePct >= 0;
@@ -409,33 +409,33 @@ export const MarketSelector: React.FC<MarketSelectorProps> = ({
                               key={stock.ticker}
                               onClick={() => onSelectTicker(stock.ticker)}
                               className={`cursor-pointer transition-colors ${
-                                isSelected ? 'bg-[#FCE8F0]' : 'hover:bg-[#FFF7FA]'
+                                isSelected ? 'bg-[#FADCE6]' : 'hover:bg-[#FDF0F4]'
                               }`}
                             >
                               <td className="py-2 pl-2 pr-1">
                                 <div className="flex items-center gap-1">
-                                  <span className="font-mono text-[10px] text-[#9B7282] tabular-nums w-4 shrink-0">
+                                  <span className="font-mono text-[10px] text-[#8F747F] tabular-nums w-4 shrink-0">
                                     {stock.rank}
                                   </span>
-                                  <span className="font-mono font-bold text-[#36222B] leading-tight">
+                                  <span className="font-mono font-bold text-[#33242A] leading-tight">
                                     {stock.ticker}
                                   </span>
                                 </div>
                               </td>
                               <td className="py-2 px-1 text-right font-mono tabular-nums leading-tight">
-                                <div className="font-semibold text-[#36222B]">
+                                <div className="font-semibold text-[#33242A]">
                                   {formatPrice(stock.currentPrice, stock.currency)}
                                 </div>
                                 <div
                                   className={`text-[10px] font-semibold ${
-                                    isUp ? 'text-[#15803D]' : 'text-[#BE123C]'
+                                    isUp ? 'text-[#356349]' : 'text-[#9E3B4D]'
                                   }`}
                                 >
                                   {isUp ? '+' : ''}
                                   {stock.changePct.toFixed(1)}%
                                 </div>
                               </td>
-                              <td className="py-2 pl-1 pr-2 text-right font-mono text-[11px] text-[#6F4C5B] tabular-nums">
+                              <td className="py-2 pl-1 pr-2 text-right font-mono text-[11px] text-[#6B535D] tabular-nums">
                                 {formatVolume(stock.latestVolume)}
                               </td>
                             </tr>
@@ -443,7 +443,7 @@ export const MarketSelector: React.FC<MarketSelectorProps> = ({
                         })}
                         {filteredList.length === 0 && (
                           <tr>
-                            <td colSpan={3} className="py-6 text-center text-xs text-[#8C6474]">
+                            <td colSpan={3} className="py-6 text-center text-xs text-[#8F747F]">
                               ไม่พบ "{listFilter}"
                             </td>
                           </tr>
@@ -452,7 +452,7 @@ export const MarketSelector: React.FC<MarketSelectorProps> = ({
                     </table>
                   ) : (
                     <table className="w-full text-left border-collapse">
-                      <thead className="sticky top-0 z-10 bg-[#FFF2F6] border-b border-[#F3DCE4] text-[11px] font-semibold text-[#6F4C5B]">
+                      <thead className="sticky top-0 z-10 bg-[#FCEBF0] border-b border-[#F2D8E1] text-[11px] font-semibold text-[#6B535D]">
                         <tr>
                           <th className="py-2.5 px-2 w-8 text-center">#</th>
                           <th className="py-2.5 px-2">หุ้น / บริษัท</th>
@@ -461,7 +461,7 @@ export const MarketSelector: React.FC<MarketSelectorProps> = ({
                           <th className="py-2.5 px-2 text-right">วอลุ่ม</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-[#F7E8EE] text-xs">
+                      <tbody className="divide-y divide-[#F7E3EA] text-xs">
                         {filteredList.map((stock) => {
                           const isSelected = stock.ticker === selectedTicker;
                           const isUp = stock.changePct >= 0;
@@ -470,32 +470,32 @@ export const MarketSelector: React.FC<MarketSelectorProps> = ({
                               key={stock.ticker}
                               onClick={() => onSelectTicker(stock.ticker)}
                               className={`cursor-pointer transition-colors ${
-                                isSelected ? 'bg-[#FCE8F0]' : 'hover:bg-[#FFF7FA]'
+                                isSelected ? 'bg-[#FADCE6]' : 'hover:bg-[#FDF0F4]'
                               }`}
                             >
-                              <td className="py-2 px-2 text-center font-mono text-xs text-[#8C6474] tabular-nums">
+                              <td className="py-2 px-2 text-center font-mono text-xs text-[#8F747F] tabular-nums">
                                 {stock.rank}
                               </td>
                               <td className="py-2 px-2">
-                                <div className="font-mono font-bold text-[#36222B] leading-tight">
+                                <div className="font-mono font-bold text-[#33242A] leading-tight">
                                   {stock.ticker}
                                 </div>
-                                <div className="text-[11px] text-[#7A5967] truncate max-w-[115px] sm:max-w-[140px]">
+                                <div className="text-[11px] text-[#6B535D] truncate max-w-[115px] sm:max-w-[140px]">
                                   {stock.name}
                                 </div>
                               </td>
-                              <td className="py-2 px-2 text-right font-mono font-semibold text-[#36222B] tabular-nums text-xs">
+                              <td className="py-2 px-2 text-right font-mono font-semibold text-[#33242A] tabular-nums text-xs">
                                 {formatPrice(stock.currentPrice, stock.currency)}
                               </td>
                               <td
                                 className={`py-2 px-2 text-right font-mono text-xs font-semibold tabular-nums ${
-                                  isUp ? 'text-[#15803D]' : 'text-[#BE123C]'
+                                  isUp ? 'text-[#356349]' : 'text-[#9E3B4D]'
                                 }`}
                               >
                                 {isUp ? '+' : ''}
                                 {stock.changePct.toFixed(2)}%
                               </td>
-                              <td className="py-2 px-2 text-right font-mono text-xs text-[#6F4C5B] tabular-nums">
+                              <td className="py-2 px-2 text-right font-mono text-xs text-[#6B535D] tabular-nums">
                                 {formatVolume(stock.latestVolume)}
                               </td>
                             </tr>
@@ -503,7 +503,7 @@ export const MarketSelector: React.FC<MarketSelectorProps> = ({
                         })}
                         {filteredList.length === 0 && (
                           <tr>
-                            <td colSpan={5} className="py-8 text-center text-xs text-[#8C6474]">
+                            <td colSpan={5} className="py-8 text-center text-xs text-[#8F747F]">
                               ไม่พบหุ้นที่ตรงกับคำค้นหา "{listFilter}"
                             </td>
                           </tr>

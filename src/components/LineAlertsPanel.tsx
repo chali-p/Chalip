@@ -133,233 +133,235 @@ export const LineAlertsPanel: React.FC<LineAlertsPanelProps> = ({
 
   return (
     <section id="line-section">
-      {/* Private Admin-Only LINE Price Alerts */}
-      <div className="bg-white border border-[#F2DAE3] rounded-2xl shadow-[0_8px_28px_-12px_rgba(181,56,102,0.10)] p-5 sm:p-6 flex flex-col justify-between space-y-5">
-        {!isAdmin ? (
-          <div className="flex-1 flex flex-col items-center justify-center text-center py-8 px-4 space-y-4">
-            <div className="w-16 h-16 rounded-2xl border border-[#ECC8D6] bg-gradient-to-br from-[#FCE7F0] via-[#E6F7F2] to-[#E3F1FD] flex items-center justify-center text-[#B53866]">
-              <Radar className="w-8 h-8" />
-            </div>
-            <div className="space-y-1.5 max-w-md">
-              <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#B53866]">
-                <ShieldCheck className="w-4 h-4" />
-                <span>โหมดส่วนตัว (Private / Admin Mode Only)</span>
+      {/* Publicly Viewable Price Target Preview & Alert List (Modifications & LINE Send Locked) */}
+      <div className="bg-[#FFFCFD] border border-[#F2D8E1] rounded-2xl shadow-[0_1px_4px_rgba(51,36,42,0.04)] p-5 sm:p-6 flex flex-col justify-between space-y-5">
+        <div className="space-y-5">
+          <div className="flex flex-wrap items-start justify-between gap-3 pb-4 border-b border-[#F5E2E9]">
+            <div>
+              <div className="flex items-center gap-2">
+                <BellRing className="w-5 h-5 text-[#C73D6E]" />
+                <h2 className="text-lg font-bold text-[#33242A]">
+                  คำนวณเป้าราคา &amp; รายการแจ้งเตือนเข้า LINE (%)
+                </h2>
               </div>
-              <h2 className="text-lg font-bold text-[#36222B]">
-                แจ้งเตือนราคาหุ้นเข้า LINE ส่วนตัวของ Chali
-              </h2>
-              <p className="text-sm text-[#7A5967] leading-relaxed">
-                การเชื่อมต่อ LINE Messaging API (บอท chalip) สงวนไว้เฉพาะโหมดเจ้าของแอปสำหรับแจ้งเตือนเมื่อราคาหุ้นถึงเป้าหมายเท่านั้นค่ะ หากต้องการฝากข้อความถึง Chalip สามารถใช้สมุดเยี่ยมด้านข้างได้เลยนะคะ
+              <p className="text-sm text-[#6B535D] mt-0.5">
+                {isAdmin
+                  ? `โหมดเจ้าของ · คำนวณและบันทึกเป้าสำหรับ ${stock.ticker} (${timeframeLabel})`
+                  : `โหมดดูสาธารณะ · ลองคำนวณเป้าราคา ${stock.ticker} (${timeframeLabel}) และดูรายการที่ตั้งไว้ได้ทันที`}
               </p>
             </div>
-            <button
-              type="button"
-              onClick={onOpenUnlock}
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#B53866] hover:bg-[#9E2E58] text-white text-xs sm:text-sm font-semibold transition-colors cursor-pointer"
-            >
-              <Lock className="w-4 h-4" />
-              <span>ปลดล็อกโหมดเจ้าของ (Admin)</span>
-            </button>
+            {isAdmin ? (
+              <span className="text-xs font-semibold text-[#356349]">
+                ปลดล็อกโหมดเจ้าของแล้ว
+              </span>
+            ) : (
+              <button
+                type="button"
+                onClick={onOpenUnlock}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#FCEBF0] border border-[#F0C2D3] hover:border-[#D14B7B] text-xs font-semibold text-[#C73D6E] cursor-pointer"
+              >
+                <Lock className="w-3.5 h-3.5" />
+                <span>ล็อกการแก้ไข · ปลดล็อกเจ้าของ</span>
+              </button>
+            )}
           </div>
-        ) : (
-          <>
-            <div className="space-y-5">
-              <div className="flex flex-wrap items-start justify-between gap-3 pb-4 border-b border-[#F6E6EC]">
-                <div>
-                  <div className="flex items-center gap-2">
-                    <BellRing className="w-5 h-5 text-[#B53866]" />
-                    <h2 className="text-lg font-bold text-[#36222B]">
-                      ตั้งแจ้งเตือนราคาหุ้นเข้า LINE ส่วนตัว (%)
-                    </h2>
-                  </div>
-                  <p className="text-sm text-[#7A5967] mt-0.5">
-                    เฉพาะโหมดส่วนตัวของคุณ Chali · คำนวณเป้าสำหรับ {stock.ticker} ({timeframeLabel})
-                  </p>
+
+          <form onSubmit={handleSaveRule} className="space-y-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                onClick={() => setMode('near_low')}
+                className={`p-3 rounded-xl border text-left transition-colors cursor-pointer ${
+                  mode === 'near_low'
+                    ? 'bg-[#FDEAF1] border-[#D14B7B] text-[#33242A]'
+                    : 'bg-[#FDF0F4] border-[#F2D8E1] text-[#6B535D] hover:border-[#E5A9BF]'
+                }`}
+              >
+                <div className="text-xs font-bold text-[#C73D6E]">เข้าใกล้จุดต่ำสุด</div>
+                <div className="text-xs text-[#6B535D] mt-0.5">
+                  Near Low ({formatPrice(periodLow, stock.currency)})
                 </div>
-                <span className="text-xs font-semibold text-[#15803D]">
-                  ปลดล็อกโหมดส่วนตัวแล้ว
-                </span>
-              </div>
+              </button>
 
-              <form onSubmit={handleSaveRule} className="space-y-4">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  <button
-                    type="button"
-                    onClick={() => setMode('near_low')}
-                    className={`p-3 rounded-xl border text-left transition-colors cursor-pointer ${
-                      mode === 'near_low'
-                        ? 'bg-[#FFF0F5] border-[#B53866] text-[#36222B]'
-                        : 'bg-[#FFFBFD] border-[#F0D5DF] text-[#6F4C5B] hover:border-[#D697AE]'
-                    }`}
-                  >
-                    <div className="text-xs font-bold text-[#B53866]">เข้าใกล้จุดต่ำสุด</div>
-                    <div className="text-xs text-[#6F4C5B] mt-0.5">
-                      Near Low ({formatPrice(periodLow, stock.currency)})
-                    </div>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setMode('drop_from_high')}
-                    className={`p-3 rounded-xl border text-left transition-colors cursor-pointer ${
-                      mode === 'drop_from_high'
-                        ? 'bg-[#FFF0F5] border-[#B53866] text-[#36222B]'
-                        : 'bg-[#FFFBFD] border-[#F0D5DF] text-[#6F4C5B] hover:border-[#D697AE]'
-                    }`}
-                  >
-                    <div className="text-xs font-bold text-[#B53866]">ลดลงจากจุดสูงสุด</div>
-                    <div className="text-xs text-[#6F4C5B] mt-0.5">
-                      Drop from High ({formatPrice(periodHigh, stock.currency)})
-                    </div>
-                  </button>
+              <button
+                type="button"
+                onClick={() => setMode('drop_from_high')}
+                className={`p-3 rounded-xl border text-left transition-colors cursor-pointer ${
+                  mode === 'drop_from_high'
+                    ? 'bg-[#FDEAF1] border-[#D14B7B] text-[#33242A]'
+                    : 'bg-[#FDF0F4] border-[#F2D8E1] text-[#6B535D] hover:border-[#E5A9BF]'
+                }`}
+              >
+                <div className="text-xs font-bold text-[#C73D6E]">ลดลงจากจุดสูงสุด</div>
+                <div className="text-xs text-[#6B535D] mt-0.5">
+                  Drop from High ({formatPrice(periodHigh, stock.currency)})
                 </div>
-
-                <div className="flex flex-wrap items-center gap-2">
-                  {PERCENT_PRESETS.map((pct) => {
-                    const active = Number(percentInput) === pct;
-                    return (
-                      <button
-                        key={pct}
-                        type="button"
-                        onClick={() => setPercentInput(String(pct))}
-                        className={`px-3 py-1.5 rounded-lg text-xs font-mono font-semibold transition-colors cursor-pointer ${
-                          active
-                            ? 'bg-[#B53866] text-white'
-                            : 'bg-[#FFF2F6] text-[#6F4C5B] border border-[#F0D5DF] hover:border-[#B53866]'
-                        }`}
-                      >
-                        {pct}%
-                      </button>
-                    );
-                  })}
-
-                  <div className="flex items-center gap-1.5 ml-auto">
-                    <span className="text-xs text-[#7A5967]">กำหนดเอง:</span>
-                    <input
-                      type="number"
-                      step="0.5"
-                      min="0.5"
-                      max="95"
-                      value={percentInput}
-                      onChange={(e) => setPercentInput(e.target.value)}
-                      className="w-20 h-9 px-2.5 rounded-lg bg-[#FFF9FB] border border-[#ECCAD7] text-xs font-mono text-[#36222B] focus:outline-none focus:border-[#B53866]"
-                    />
-                    <span className="text-xs font-mono text-[#6F4C5B]">%</span>
-                  </div>
-                </div>
-
-                <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3.5 p-3.5 rounded-xl bg-[#FFF6F9] border border-[#F2DAE3]">
-                  <div className="w-11 h-11 rounded-xl border border-[#ECC8D6] bg-white shrink-0 flex items-center justify-center text-[#B53866]">
-                    <Radar className="w-5 h-5" />
-                  </div>
-
-                  <div className="flex-1 min-w-0">
-                    <div className="text-sm font-bold text-[#36222B] font-mono tabular-nums">
-                      คิดเป็นราคาประมาณ {formatPrice(computedPreview.targetPrice, stock.currency)}
-                    </div>
-                    <p className="text-xs text-[#6F4C5B] mt-0.5 leading-relaxed">
-                      บอท chalip จะแจ้งเตือนเข้า LINE ว่า: &ldquo;หุ้น {stock.ticker}{' '}
-                      {mode === 'drop_from_high'
-                        ? `ย่อตัวลง ${parsedPct}% จากจุดสูงสุด`
-                        : `ลงมาใกล้จุดต่ำสุดในระยะ ${parsedPct}%`}{' '}
-                      ถึงราคาเป้าหมาย {formatPrice(computedPreview.targetPrice, stock.currency)} แล้วค่ะ&rdquo;
-                    </p>
-                  </div>
-
-                  <button
-                    type="submit"
-                    disabled={savingAlert}
-                    className="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-[#B53866] hover:bg-[#9E2E58] disabled:bg-[#D9A7BA] text-white text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                  >
-                    {savingAlert ? 'กำลังบันทึก...' : 'บันทึกแจ้งเตือน'}
-                  </button>
-                </div>
-              </form>
-
-              {alertFeedback && (
-                <div
-                  className={`flex items-center gap-2 text-xs px-3 py-2 rounded-lg border ${
-                    alertFeedback.type === 'ok'
-                      ? 'bg-[#F0FDF4] border-[#BBF7D0] text-[#15803D]'
-                      : 'bg-[#FFF1F2] border-[#FECDD3] text-[#BE123C]'
-                  }`}
-                >
-                  {alertFeedback.type === 'ok' ? (
-                    <CheckCircle2 className="w-4 h-4 shrink-0" />
-                  ) : (
-                    <AlertCircle className="w-4 h-4 shrink-0" />
-                  )}
-                  <span>{alertFeedback.text}</span>
-                </div>
-              )}
+              </button>
             </div>
 
-            <div className="pt-2 border-t border-[#F6E6EC] space-y-2.5">
-              <div className="flex items-center justify-between text-xs font-semibold text-[#6F4C5B]">
-                <span>รายการแจ้งเตือนเข้า LINE ส่วนตัว ({alerts.length})</span>
+            <div className="flex flex-wrap items-center gap-2">
+              {PERCENT_PRESETS.map((pct) => {
+                const active = Number(percentInput) === pct;
+                return (
+                  <button
+                    key={pct}
+                    type="button"
+                    onClick={() => setPercentInput(String(pct))}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-mono font-semibold transition-colors cursor-pointer ${
+                      active
+                        ? 'bg-[#D14B7B] text-white'
+                        : 'bg-[#FCEBF0] text-[#6B535D] border border-[#F0C2D3] hover:border-[#D14B7B]'
+                    }`}
+                  >
+                    {pct}%
+                  </button>
+                );
+              })}
+
+              <div className="flex items-center gap-1.5 ml-auto">
+                <span className="text-xs text-[#6B535D]">กำหนดเอง:</span>
+                <input
+                  type="number"
+                  step="0.5"
+                  min="0.5"
+                  max="95"
+                  value={percentInput}
+                  onChange={(e) => setPercentInput(e.target.value)}
+                  className="w-20 h-9 px-2.5 rounded-lg bg-[#FDF0F4] border border-[#ECC7D4] text-xs font-mono text-[#33242A] focus:outline-none focus:border-[#D14B7B]"
+                />
+                <span className="text-xs font-mono text-[#6B535D]">%</span>
+              </div>
+            </div>
+
+            <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3.5 p-3.5 rounded-xl bg-[#FDF0F4] border border-[#F2D8E1]">
+              <div className="w-11 h-11 rounded-xl border border-[#F0C2D3] bg-[#FFFCFD] shrink-0 flex items-center justify-center text-[#C73D6E]">
+                <Radar className="w-5 h-5" />
               </div>
 
-              {alerts.length === 0 ? (
-                <p className="text-xs text-[#8C6474] py-4 text-center bg-[#FFF9FB] rounded-xl border border-[#F5E3EA]">
-                  ยังไม่มีรายการแจ้งเตือนที่บันทึกไว้
+              <div className="flex-1 min-w-0">
+                <div className="text-sm font-bold text-[#33242A] font-mono tabular-nums">
+                  คิดเป็นราคาประมาณ {formatPrice(computedPreview.targetPrice, stock.currency)}
+                </div>
+                <p className="text-xs text-[#6B535D] mt-0.5 leading-relaxed">
+                  บอท chalip จะแจ้งเตือนเข้า LINE ว่า: &ldquo;หุ้น {stock.ticker}{' '}
+                  {mode === 'drop_from_high'
+                    ? `ย่อตัวลง ${parsedPct}% จากจุดสูงสุด`
+                    : `ลงมาใกล้จุดต่ำสุดในระยะ ${parsedPct}%`}{' '}
+                  ถึงราคาเป้าหมาย {formatPrice(computedPreview.targetPrice, stock.currency)} แล้วค่ะ&rdquo;
                 </p>
-              ) : (
-                <div className="space-y-2 max-h-[210px] overflow-y-auto pr-1">
-                  {alerts.map((rule) => {
-                    const isSameTicker = rule.ticker === stock.ticker;
-                    const triggered = isSameTicker && isAlertTriggered(rule, stock.currentPrice);
-                    return (
-                      <div
-                        key={rule.id}
-                        className={`flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl border text-xs ${
-                          triggered
-                            ? 'bg-[#FFF0F5] border-[#B53866]'
-                            : 'bg-[#FFFBFD] border-[#F3DCE4]'
-                        }`}
-                      >
-                        <div className="min-w-0">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span className="font-mono font-bold text-[#36222B]">{rule.ticker}</span>
-                            <span className="text-[#6F4C5B]">
-                              {rule.mode === 'drop_from_high'
-                                ? `ลดจาก High ${rule.percent}%`
-                                : `ใกล้ Low ${rule.percent}%`}
-                            </span>
-                            <span className="font-mono font-bold text-[#B53866] tabular-nums">
-                              เป้า {formatPrice(rule.targetPrice, rule.currency)}
-                            </span>
-                            {triggered && (
-                              <span className="font-semibold text-[#B53866]">· ถึงเป้าแล้ว!</span>
-                            )}
-                          </div>
-                        </div>
+              </div>
 
-                        <div className="flex items-center gap-1.5 shrink-0">
-                          <button
-                            type="button"
-                            onClick={() => handleTriggerLine(rule)}
-                            disabled={notifyingId === rule.id}
-                            className="px-2.5 py-1 rounded-lg bg-[#FFF2F6] hover:bg-[#FCE4ED] text-[#B53866] font-semibold transition-colors cursor-pointer whitespace-nowrap"
-                          >
-                            {notifyingId === rule.id ? 'กำลังส่ง...' : 'ส่ง LINE'}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => onDeleteAlert(rule.id)}
-                            title="ลบแจ้งเตือน"
-                            className="p-1.5 rounded-lg text-[#9B7282] hover:text-[#BE123C] hover:bg-[#FFF1F2] transition-colors cursor-pointer"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
+              {isAdmin ? (
+                <button
+                  type="submit"
+                  disabled={savingAlert}
+                  className="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-[#D14B7B] hover:bg-[#BA3B69] disabled:bg-[#E7AFC3] text-white text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  {savingAlert ? 'กำลังบันทึก...' : 'บันทึกแจ้งเตือน'}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={onOpenUnlock}
+                  className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#FCEBF0] border border-[#F0C2D3] hover:border-[#D14B7B] text-[#C73D6E] text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <Lock className="w-3.5 h-3.5" />
+                  <span>ปลดล็อกเพื่อบันทึก</span>
+                </button>
               )}
             </div>
-          </>
-        )}
+          </form>
+
+          {alertFeedback && (
+            <div
+              className={`flex items-center gap-2 text-xs px-3 py-2 rounded-lg border ${
+                alertFeedback.type === 'ok'
+                  ? 'bg-[#EEF5F0] border-[#C5DEC9] text-[#356349]'
+                  : 'bg-[#FCEEEF] border-[#ECC5CC] text-[#9E3B4D]'
+              }`}
+            >
+              {alertFeedback.type === 'ok' ? (
+                <CheckCircle2 className="w-4 h-4 shrink-0" />
+              ) : (
+                <AlertCircle className="w-4 h-4 shrink-0" />
+              )}
+              <span>{alertFeedback.text}</span>
+            </div>
+          )}
+        </div>
+
+        <div className="pt-2 border-t border-[#F5E2E9] space-y-2.5">
+          <div className="flex items-center justify-between text-xs font-semibold text-[#6B535D]">
+            <span>รายการแจ้งเตือนเข้า LINE ({alerts.length})</span>
+            {!isAdmin && (
+              <span className="inline-flex items-center gap-1 text-[11px] text-[#8F747F]">
+                <ShieldCheck className="w-3.5 h-3.5 text-[#C73D6E]" />
+                <span>ดูได้อย่างเดียว · ล็อกการแก้ไข</span>
+              </span>
+            )}
+          </div>
+
+          {alerts.length === 0 ? (
+            <p className="text-xs text-[#8F747F] py-4 text-center bg-[#FDF0F4] rounded-xl border border-[#F2D8E1]">
+              ยังไม่มีรายการแจ้งเตือนที่บันทึกไว้
+            </p>
+          ) : (
+            <div className="space-y-2 max-h-[210px] overflow-y-auto pr-1">
+              {alerts.map((rule) => {
+                const isSameTicker = rule.ticker === stock.ticker;
+                const triggered = isSameTicker && isAlertTriggered(rule, stock.currentPrice);
+                return (
+                  <div
+                    key={rule.id}
+                    className={`flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl border text-xs ${
+                      triggered
+                        ? 'bg-[#FDEAF1] border-[#D14B7B]'
+                        : 'bg-[#FDF0F4] border-[#F2D8E1]'
+                    }`}
+                  >
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-mono font-bold text-[#33242A]">{rule.ticker}</span>
+                        <span className="text-[#6B535D]">
+                          {rule.mode === 'drop_from_high'
+                            ? `ลดจาก High ${rule.percent}%`
+                            : `ใกล้ Low ${rule.percent}%`}
+                        </span>
+                        <span className="font-mono font-bold text-[#C73D6E] tabular-nums">
+                          เป้า {formatPrice(rule.targetPrice, rule.currency)}
+                        </span>
+                        {triggered && (
+                          <span className="font-semibold text-[#C73D6E]">· ถึงเป้าแล้ว!</span>
+                        )}
+                      </div>
+                    </div>
+
+                    {isAdmin && (
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => handleTriggerLine(rule)}
+                          disabled={notifyingId === rule.id}
+                          className="px-2.5 py-1 rounded-lg bg-[#FDEAF1] hover:bg-[#FAD9E5] text-[#C73D6E] font-semibold transition-colors cursor-pointer whitespace-nowrap"
+                        >
+                          {notifyingId === rule.id ? 'กำลังส่ง...' : 'ส่ง LINE'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onDeleteAlert(rule.id)}
+                          title="ลบแจ้งเตือน"
+                          className="p-1.5 rounded-lg text-[#8F747F] hover:text-[#9E3B4D] hover:bg-[#FCEEEF] transition-colors cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
       </div>
     </section>
   );

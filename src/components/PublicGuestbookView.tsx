@@ -78,17 +78,17 @@ const BlurredQrPlaceholderSvg: React.FC = () => (
   >
     <rect width="120" height="120" fill="#FFFFFF" />
     {/* Three corner finder squares */}
-    <rect x="10" y="10" width="28" height="28" rx="4" fill="none" stroke="#36222B" strokeWidth="5" />
-    <rect x="18" y="18" width="12" height="12" rx="2" fill="#36222B" />
+    <rect x="10" y="10" width="28" height="28" rx="4" fill="none" stroke="#2B2A27" strokeWidth="5" />
+    <rect x="18" y="18" width="12" height="12" rx="2" fill="#2B2A27" />
 
-    <rect x="82" y="10" width="28" height="28" rx="4" fill="none" stroke="#36222B" strokeWidth="5" />
-    <rect x="90" y="18" width="12" height="12" rx="2" fill="#36222B" />
+    <rect x="82" y="10" width="28" height="28" rx="4" fill="none" stroke="#2B2A27" strokeWidth="5" />
+    <rect x="90" y="18" width="12" height="12" rx="2" fill="#2B2A27" />
 
-    <rect x="10" y="82" width="28" height="28" rx="4" fill="none" stroke="#36222B" strokeWidth="5" />
-    <rect x="18" y="90" width="12" height="12" rx="2" fill="#36222B" />
+    <rect x="10" y="82" width="28" height="28" rx="4" fill="none" stroke="#2B2A27" strokeWidth="5" />
+    <rect x="18" y="90" width="12" height="12" rx="2" fill="#2B2A27" />
 
     {/* Decorative abstract blocks */}
-    <g fill="#4A2D39">
+    <g fill="#47443E">
       <rect x="46" y="12" width="8" height="8" rx="1.5" />
       <rect x="60" y="14" width="12" height="7" rx="1.5" />
       <rect x="48" y="26" width="10" height="10" rx="1.5" />
@@ -187,28 +187,28 @@ export const PublicGuestbookView: React.FC = () => {
           <PeekingLongEarBunny />
         </div>
 
-        {/* Pink-bordered LINE QR Box */}
-        <div className="relative z-10 bg-gradient-to-b from-[#FFEAF2] via-[#FFF4F8] to-[#FFE7F1] border-[3px] border-[#F0A4C1] rounded-3xl shadow-[0_18px_40px_-14px_rgba(198,64,116,0.3)] p-5 pt-7 space-y-4">
+        {/* Sakura-Washi LINE QR Box */}
+        <div className="relative z-10 bg-gradient-to-b from-[#FDE6EE] via-[#FFFCFD] to-[#FCEAF0] border-[2.5px] border-[#EEB2C8] rounded-3xl shadow-[0_14px_34px_-14px_rgba(51,36,42,0.22)] p-5 pt-7 space-y-4">
           {qrImageDataUrl ? (
             /* Unlocked State: Crisp Real QR Code + Chalip Intro */
             <div className="space-y-4 text-center">
-              <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#15803D] bg-white border border-[#BBF7D0] px-3 py-1 rounded-full shadow-2xs">
+              <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#356349] bg-[#FFFCFD] border border-[#C5DEC9] px-3 py-1 rounded-full shadow-2xs">
                 <ShieldCheck className="w-3.5 h-3.5" />
                 <span>ปลดล็อก LINE แล้ว{qrValidDate ? ` (${qrValidDate})` : ''}</span>
               </div>
 
               {/* Chalip Greeting Card */}
-              <div className="text-left rounded-2xl bg-white/95 border border-[#F3C2D5] p-4 space-y-2 shadow-2xs">
-                <div className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-bold text-[#C63D73]">
+              <div className="text-left rounded-2xl bg-[#FFFCFD] border border-[#F0C2D3] p-4 space-y-2 shadow-2xs">
+                <div className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-bold text-[#C73D6E]">
                   <Sparkles className="w-4 h-4 shrink-0" />
                   <span>ยินดีที่ได้รู้จัก!</span>
                 </div>
-                <p className="text-xs leading-relaxed text-[#4A2233]">
-                  ชื่อ <span className="font-semibold text-[#C63D73]">chalip</span> เกิดวันที่ 9 กุมภาพันธ์ เด็กๆ ชอบสีขาว-ดำ โตมาสายหวานชอบสีชมพู ชอบกินเผ็ด กินได้ทุกอย่าง... ยกเว้นของที่กินไม่ได้! เป็นสายลุยชอบเรียนรู้ทุกเรื่องและลงมือทำเอง ตั้งแต่ดนตรี (กีตาร์ ไวโอลิน เปียโน) กีฬา (เทควันโด ฟันดาบ) งานช่างและไอที (ซ่อมคอม ซ่อมมือถือ เขียนเว็บ) งานฝีมือ (เย็บผ้า ตัดกระเป๋า) ไปจนถึงภาษา (ญี่ปุ่น จีน เกาหลี) — เรียนมาหมดทุกอย่าง แต่ไม่ได้เรื่องเลยสักอย่าง 555+ คุยเก่งถ้าสนิทแล้ว
+                <p className="text-xs leading-relaxed text-[#4D3841]">
+                  ชื่อ <span className="font-semibold text-[#C73D6E]">chalip</span> เกิดวันที่ 9 กุมภาพันธ์ เด็กๆ ชอบสีขาว-ดำ โตมาสายหวานชอบสีชมพู ชอบกินเผ็ด กินได้ทุกอย่าง... ยกเว้นของที่กินไม่ได้! เป็นสายลุยชอบเรียนรู้ทุกเรื่องและลงมือทำเอง ตั้งแต่ดนตรี (กีตาร์ ไวโอลิน เปียโน) กีฬา (เทควันโด ฟันดาบ) งานช่างและไอที (ซ่อมคอม ซ่อมมือถือ เขียนเว็บ) งานฝีมือ (เย็บผ้า ตัดกระเป๋า) ไปจนถึงภาษา (ญี่ปุ่น จีน เกาหลี) — เรียนมาหมดทุกอย่าง แต่ไม่ได้เรื่องเลยสักอย่าง 555+ คุยเก่งถ้าสนิทแล้ว
                 </p>
               </div>
 
-              <div className="p-2.5 bg-white border-2 border-[#F0A4C1] rounded-2xl inline-block shadow-xs">
+              <div className="p-2.5 bg-[#FFFCFD] border-2 border-[#EEB2C8] rounded-2xl inline-block shadow-xs">
                 <img
                   src={qrImageDataUrl}
                   alt="LINE QR Code ของ Chalip"
@@ -216,58 +216,58 @@ export const PublicGuestbookView: React.FC = () => {
                 />
               </div>
 
-              <p className="text-xs font-medium text-[#7D455C]">
+              <p className="text-xs font-medium text-[#6B535D]">
                 สแกน QR Code เพื่อแอด LINE ของ Chalip ได้เลยค่ะ
               </p>
 
               <button
                 type="button"
                 onClick={handleHideQr}
-                className="w-full h-10 inline-flex items-center justify-center gap-2 rounded-xl border border-[#F0B7CE] bg-white hover:bg-[#FFF0F6] text-xs font-semibold text-[#7D455C] hover:text-[#C63D73] transition-colors cursor-pointer"
+                className="w-full h-10 inline-flex items-center justify-center gap-2 rounded-xl border border-[#F0C2D3] bg-[#FFFCFD] hover:bg-[#FDEAF1] text-xs font-semibold text-[#6B535D] hover:text-[#C73D6E] transition-colors cursor-pointer"
               >
                 <EyeOff className="w-3.5 h-3.5" />
                 <span>ซ่อน / เบลอกลับไว้</span>
               </button>
             </div>
           ) : (
-            /* Locked State: Blurred LINE QR Box with Pink Border (Click to Pop Up Today's Passcode Modal) */
+            /* Locked State: Blurred LINE QR Box (Click to Pop Up Today's Passcode Modal) */
             <button
               type="button"
               onClick={() => {
                 setQrError('');
                 setModalOpen(true);
               }}
-              className="w-full text-center group cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C63D73] rounded-2xl space-y-3.5"
+              className="w-full text-center group cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D14B7B] rounded-2xl space-y-3.5"
             >
               <div className="flex items-center justify-center gap-2">
-                <span className="inline-flex items-center justify-center px-2.5 py-0.5 rounded-full bg-[#06C755] text-white text-[11px] font-bold tracking-wide shadow-2xs">
+                <span className="inline-flex items-center justify-center px-2.5 py-0.5 rounded-full bg-[#4F755F] text-white text-[11px] font-bold tracking-wide shadow-2xs">
                   LINE
                 </span>
-                <span className="text-sm font-bold text-[#4A2233]">
+                <span className="text-sm font-bold text-[#33242A]">
                   QR Code ของ Chalip
                 </span>
               </div>
 
               {/* Blurred QR Square Box */}
-              <div className="relative mx-auto w-56 h-56 rounded-2xl bg-white border-2 border-[#F3B9CF] p-3 overflow-hidden shadow-inner group-hover:border-[#D44D80] transition-colors">
+              <div className="relative mx-auto w-56 h-56 rounded-2xl bg-[#FFFCFD] border-2 border-[#F0C2D3] p-3 overflow-hidden shadow-inner group-hover:border-[#D14B7B] transition-colors">
                 <BlurredQrPlaceholderSvg />
 
                 {/* Floating Pastel Lock Overlay */}
-                <div className="absolute inset-0 bg-[#FFF4F8]/35 backdrop-blur-[2px] flex flex-col items-center justify-center p-3 gap-2">
-                  <div className="w-12 h-12 rounded-2xl bg-white/95 border-2 border-[#F2A6C4] text-[#C63D73] flex items-center justify-center shadow-sm group-hover:scale-105 transition-transform">
+                <div className="absolute inset-0 bg-[#FDF4F7]/45 backdrop-blur-[2px] flex flex-col items-center justify-center p-3 gap-2">
+                  <div className="w-12 h-12 rounded-2xl bg-[#FFFCFD]/95 border-2 border-[#EEB2C8] text-[#C73D6E] flex items-center justify-center shadow-sm group-hover:scale-105 transition-transform">
                     <Lock className="w-5 h-5" />
                   </div>
-                  <span className="px-3.5 py-1.5 rounded-full bg-gradient-to-r from-[#D44D80] to-[#B53866] text-white text-xs font-semibold shadow-sm">
+                  <span className="px-3.5 py-1.5 rounded-full bg-gradient-to-r from-[#EA7DA5] to-[#D14B7B] text-white text-xs font-semibold shadow-sm">
                     แตะเพื่อปลดล็อก QR LINE
                   </span>
                 </div>
               </div>
 
               <div className="space-y-0.5">
-                <p className="text-xs font-semibold text-[#7D455C]">
+                <p className="text-xs font-semibold text-[#6B535D]">
                   ขอรหัสจากเจ้าของระบบ
                 </p>
-                <p className="text-[11px] text-[#9A6178]">
+                <p className="text-[11px] text-[#8F747F]">
                   รหัสนี้ถูกตั้งค่าเปลี่ยนทุกวันอัตโนมัติ
                 </p>
               </div>
@@ -279,23 +279,23 @@ export const PublicGuestbookView: React.FC = () => {
       {/* Pop-up Modal: Enter Today's Daily Passcode */}
       {modalOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#4A2233]/35 backdrop-blur-xs"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#33242A]/35 backdrop-blur-xs"
           onClick={() => setModalOpen(false)}
         >
           <div
-            className="w-full max-w-xs sm:max-w-sm bg-gradient-to-b from-[#FFF6F9] to-white border-2 border-[#F0A4C1] rounded-3xl shadow-2xl p-5 sm:p-6 space-y-4"
+            className="w-full max-w-xs sm:max-w-sm bg-gradient-to-b from-[#FDE6EE] to-[#FFFCFD] border-2 border-[#EEB2C8] rounded-3xl shadow-2xl p-5 sm:p-6 space-y-4"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-start justify-between gap-2">
               <div className="flex items-center gap-2.5">
-                <div className="w-10 h-10 rounded-2xl bg-[#FFEAF2] border border-[#F3B9CF] text-[#C63D73] flex items-center justify-center shrink-0">
+                <div className="w-10 h-10 rounded-2xl bg-[#FDEAF1] border border-[#F0C2D3] text-[#C73D6E] flex items-center justify-center shrink-0">
                   <KeyRound className="w-5 h-5" />
                 </div>
                 <div>
-                  <h2 className="text-base font-bold text-[#4A2233]">
+                  <h2 className="text-base font-bold text-[#33242A]">
                     ใส่รหัสลับวันนี้
                   </h2>
-                  <p className="text-[11px] text-[#8E536B]">
+                  <p className="text-[11px] text-[#6B535D]">
                     ขอรหัสจากเจ้าของระบบ · รหัสนี้ถูกตั้งค่าเปลี่ยนทุกวันอัตโนมัติ
                   </p>
                 </div>
@@ -304,7 +304,7 @@ export const PublicGuestbookView: React.FC = () => {
                 type="button"
                 onClick={() => setModalOpen(false)}
                 aria-label="ปิดหน้าต่างใส่รหัส"
-                className="p-1.5 rounded-xl text-[#9B6B7E] hover:text-[#C63D73] hover:bg-[#FFEAF2] cursor-pointer"
+                className="p-1.5 rounded-xl text-[#8F747F] hover:text-[#C73D6E] hover:bg-[#FDEAF1] cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -321,11 +321,11 @@ export const PublicGuestbookView: React.FC = () => {
                 onChange={(e) => setDailyPasscode(e.target.value)}
                 placeholder="กรอกรหัสลับ 6 หลักของวันนี้"
                 aria-label="รหัสลับประจำวันนี้"
-                className="w-full h-11 px-4 rounded-2xl bg-white border-2 border-[#F2BCD0] text-sm font-mono tracking-widest text-center text-[#4A2233] placeholder:text-[#BA869B] placeholder:tracking-normal placeholder:font-sans focus:outline-none focus:border-[#C63D73]"
+                className="w-full h-11 px-4 rounded-2xl bg-[#FFFCFD] border-2 border-[#F0C2D3] text-sm font-mono tracking-widest text-center text-[#33242A] placeholder:text-[#A88E98] placeholder:tracking-normal placeholder:font-sans focus:outline-none focus:border-[#D14B7B]"
               />
 
               {qrError && (
-                <div className="flex items-start gap-2 text-xs text-[#BE123C] bg-[#FFF1F2] border border-[#FECDD3] rounded-xl px-3 py-2">
+                <div className="flex items-start gap-2 text-xs text-[#9E3B4D] bg-[#FCEEEF] border border-[#ECC5CC] rounded-xl px-3 py-2">
                   <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
                   <span>{qrError}</span>
                 </div>
@@ -335,14 +335,14 @@ export const PublicGuestbookView: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setModalOpen(false)}
-                  className="flex-1 h-10 rounded-xl border border-[#F0B7CE] bg-white text-xs font-semibold text-[#7D455C] hover:bg-[#FFF0F6] cursor-pointer"
+                  className="flex-1 h-10 rounded-xl border border-[#F0C2D3] bg-[#FFFCFD] text-xs font-semibold text-[#6B535D] hover:bg-[#FDEAF1] cursor-pointer"
                 >
                   ยกเลิก
                 </button>
                 <button
                   type="submit"
                   disabled={verifyingQr || !dailyPasscode.trim()}
-                  className="flex-1 h-10 rounded-xl bg-gradient-to-r from-[#D44D80] to-[#B53866] hover:from-[#C03E70] hover:to-[#9E2E58] disabled:opacity-60 text-white text-xs font-semibold cursor-pointer"
+                  className="flex-1 h-10 rounded-xl bg-gradient-to-r from-[#EA7DA5] to-[#D14B7B] hover:from-[#D14B7B] hover:to-[#BA3B69] disabled:opacity-60 text-white text-xs font-semibold cursor-pointer"
                 >
                   {verifyingQr ? 'กำลังตรวจ...' : 'ปลดล็อก QR'}
                 </button>
