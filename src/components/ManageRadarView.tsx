@@ -21,6 +21,13 @@ import {
 import type { AlertRule, LiveQuoteSummary, TaskRadarItem } from '../types';
 import { KawaiiBrownBearMarker, KawaiiWhiteBearMarker } from './KawaiiMarkers';
 import {
+  KawaiiStatusPopup,
+  buildBrownBearPopup,
+  buildWhiteBearPopup,
+  type KawaiiPopupInfo,
+} from './KawaiiStatusPopup';
+import { TargetGuideGearButton, TargetGuideModal } from './TargetGuideModal';
+import {
   PE_GAUGE_MAX,
   formatPeNumber,
   formatPrice,
@@ -90,6 +97,7 @@ const WatchlistStockCard: React.FC<WatchlistCardProps> = ({
   const [peInput, setPeInput] = useState(rule.currentPe ? String(rule.currentPe) : '');
   const [targetPeInput, setTargetPeInput] = useState(rule.targetPe ? String(rule.targetPe) : '');
   const [savingPe, setSavingPe] = useState(false);
+  const [activePopup, setActivePopup] = useState<KawaiiPopupInfo | null>(null);
 
   useEffect(() => {
     setPeInput(rule.currentPe ? String(rule.currentPe) : '');
@@ -347,31 +355,53 @@ const WatchlistStockCard: React.FC<WatchlistCardProps> = ({
             )}
 
             {/* Target P/E Kawaii White Bear marker */}
-            {targetPePct !== null && (
-              <div
+            {targetPePct !== null && typeof rule.targetPe === 'number' && rule.targetPe > 0 && (
+              <button
+                type="button"
+                onClick={() =>
+                  setActivePopup(
+                    buildWhiteBearPopup({
+                      ticker: rule.ticker,
+                      targetPe: rule.targetPe!,
+                      currentPe: rule.currentPe,
+                    })
+                  )
+                }
                 style={{ left: `${targetPePct}%` }}
-                title={`น้องหมีสีขาว · เป้าหมาย P/E: ${rule.targetPe}`}
-                className="absolute top-1/2 -translate-x-1/2 -translate-y-1/2 z-10 flex items-center justify-center transition-transform hover:scale-110"
+                aria-label={`ดูสถานะน้องหมีสีขาว เป้าหมาย P/E ${formatPeNumber(rule.targetPe)}`}
+                title={`จิ้มเพื่อดูสถานะน้องหมีสีขาว · เป้าหมาย P/E: ${rule.targetPe}`}
+                className="absolute top-1/2 -translate-x-1/2 -translate-y-1/2 z-10 flex items-center justify-center rounded-full p-0.5 cursor-pointer transition-transform hover:scale-110 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D14B7B]"
               >
                 <KawaiiWhiteBearMarker
                   size={40}
                   title={`น้องหมีสีขาว · เป้าหมาย P/E: ${rule.targetPe}`}
                 />
-              </div>
+              </button>
             )}
 
             {/* Current P/E Kawaii Brown Bear marker */}
-            {peVisual.gaugePct !== null && (
-              <div
+            {peVisual.gaugePct !== null && typeof rule.currentPe === 'number' && rule.currentPe > 0 && (
+              <button
+                type="button"
+                onClick={() =>
+                  setActivePopup(
+                    buildBrownBearPopup({
+                      ticker: rule.ticker,
+                      currentPe: rule.currentPe!,
+                      targetPe: rule.targetPe,
+                    })
+                  )
+                }
                 style={{ left: `${peVisual.gaugePct}%` }}
-                title={`น้องหมีสีน้ำตาล · P/E ปัจจุบัน: ${rule.currentPe}`}
-                className="absolute top-1/2 -translate-x-1/2 -translate-y-1/2 z-20 flex items-center justify-center transition-transform hover:scale-110"
+                aria-label={`ดูสถานะน้องหมีสีน้ำตาล P/E ปัจจุบัน ${formatPeNumber(rule.currentPe)}`}
+                title={`จิ้มเพื่อดูสถานะน้องหมีสีน้ำตาล · P/E ปัจจุบัน: ${rule.currentPe}`}
+                className="absolute top-1/2 -translate-x-1/2 -translate-y-1/2 z-20 flex items-center justify-center rounded-full p-0.5 cursor-pointer transition-transform hover:scale-110 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D14B7B]"
               >
                 <KawaiiBrownBearMarker
                   size={44}
                   title={`น้องหมีสีน้ำตาล · P/E ปัจจุบัน: ${rule.currentPe}`}
                 />
-              </div>
+              </button>
             )}
           </div>
 
@@ -381,6 +411,12 @@ const WatchlistStockCard: React.FC<WatchlistCardProps> = ({
             <span className="text-[#8A6222] font-semibold">25 (กลาง)</span>
             <span className="text-[#9E3B4D] font-semibold">40+ (แพง)</span>
           </div>
+
+          {(peVisual.gaugePct !== null || targetPePct !== null) && (
+            <p className="text-[11px] text-[#8F747F] text-right">
+              จิ้มที่น้องหมีเพื่อดูคำอธิบายสถานะ
+            </p>
+          )}
         </div>
 
         {/* Inline Inputs for Current P/E and Target P/E (Admin Only) */}
@@ -448,6 +484,8 @@ const WatchlistStockCard: React.FC<WatchlistCardProps> = ({
           </form>
         )}
       </div>
+
+      <KawaiiStatusPopup info={activePopup} onClose={() => setActivePopup(null)} />
     </div>
   );
 };
@@ -469,6 +507,7 @@ export const ManageRadarView: React.FC<ManageRadarViewProps> = ({
   onNotifyTaskNow,
 }) => {
   const [subTab, setSubTab] = useState<'watchlist' | 'tasks'>('watchlist');
+  const [guideOpen, setGuideOpen] = useState(false);
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [refreshingAll, setRefreshingAll] = useState(false);
 
@@ -651,9 +690,12 @@ export const ManageRadarView: React.FC<ManageRadarViewProps> = ({
       <div className="bg-[#FFFCFD] border border-[#F2D8E1] rounded-2xl p-5 sm:p-6 space-y-4">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div>
-            <h1 className="text-xl sm:text-2xl font-bold text-[#33242A]">
-              {isAdmin ? 'จัดการเรดาร์ทั้ง 2 หมวด' : 'รายการ Watchlist & ตารางสำคัญ (สาธารณะ)'}
-            </h1>
+            <div className="flex flex-wrap items-center gap-2">
+              <h1 className="text-xl sm:text-2xl font-bold text-[#33242A]">
+                {isAdmin ? 'จัดการเรดาร์ทั้ง 2 หมวด' : 'รายการ Watchlist & ตารางสำคัญ (สาธารณะ)'}
+              </h1>
+              <TargetGuideGearButton onClick={() => setGuideOpen(true)} showLabel />
+            </div>
             <p className="text-sm text-[#6B535D] mt-0.5">
               {isAdmin
                 ? 'เพิ่ม แก้ไข เปิด-ปิด ลบรายการ ติดตามค่า P/E และส่งแจ้งเตือนเข้า LINE บอท chalip ได้ทันที'
@@ -1160,6 +1202,7 @@ export const ManageRadarView: React.FC<ManageRadarViewProps> = ({
           </div>
         </div>
       )}
+      <TargetGuideModal open={guideOpen} onClose={() => setGuideOpen(false)} />
     </section>
   );
 };

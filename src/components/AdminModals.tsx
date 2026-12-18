@@ -42,7 +42,7 @@ export const UnlockModal: React.FC<UnlockModalProps> = ({
   const [passcode, setPasscode] = useState('');
   const [confirmPasscode, setConfirmPasscode] = useState('');
   const [showPasscode, setShowPasscode] = useState(false);
-  const [pinPadMode, setPinPadMode] = useState(false);
+  const [pinPadMode, setPinPadMode] = useState(true);
   const [loading, setLoading] = useState(false);
   const [passkeyLoading, setPasskeyLoading] = useState(false);
   const [error, setError] = useState('');
@@ -193,7 +193,7 @@ export const UnlockModal: React.FC<UnlockModalProps> = ({
                 maxLength={32}
                 value={passcode}
                 onChange={(e) => setPasscode(e.target.value)}
-                placeholder={isClaimMode ? 'เช่น 0902 หรือรหัสที่จำง่าย' : 'กรอกรหัสผ่าน / PIN'}
+                placeholder={isClaimMode ? 'เช่น PIN 4 หลัก หรือรหัสที่จำง่าย' : 'กรอก PIN 4 หลัก หรือรหัสผ่าน'}
                 className="w-full h-11 pl-4 pr-10 rounded-xl bg-[#FDF0F4] border border-[#ECC7D4] text-sm font-mono tracking-widest text-[#33242A] focus:outline-none focus:border-[#D14B7B]"
               />
               <button

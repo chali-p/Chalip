@@ -28,6 +28,15 @@ import {
   KawaiiDogMarker,
 } from './KawaiiMarkers';
 import {
+  KawaiiStatusPopup,
+  buildBrownBearPopup,
+  buildCatPopup,
+  buildDogPopup,
+  buildWhiteBearPopup,
+  type KawaiiPopupInfo,
+} from './KawaiiStatusPopup';
+import { TargetGuideGearButton, TargetGuideModal } from './TargetGuideModal';
+import {
   PE_GAUGE_MAX,
   computePeriodSummary,
   computeSupportResistanceLevels,
@@ -81,6 +90,8 @@ export const PriceAnalysisSection: React.FC<PriceAnalysisSectionProps> = ({
   const [clampNotice, setClampNotice] = useState('');
   const [showCompanyProfile, setShowCompanyProfile] = useState(false);
   const [showYearlyTable, setShowYearlyTable] = useState(false);
+  const [activePopup, setActivePopup] = useState<KawaiiPopupInfo | null>(null);
+  const [guideOpen, setGuideOpen] = useState(false);
 
   const activeDays = customDays ?? presetToDays(preset ?? '1Y');
   const activeTimeLabel = customDays ? customLabel : preset ?? '1Y';
@@ -522,6 +533,7 @@ export const PriceAnalysisSection: React.FC<PriceAnalysisSectionProps> = ({
               {stock.peSource && (
                 <span className="text-[11px] text-[#8F747F]">· {stock.peSource}</span>
               )}
+              <TargetGuideGearButton onClick={() => setGuideOpen(true)} />
             </div>
           </div>
 
@@ -537,30 +549,52 @@ export const PriceAnalysisSection: React.FC<PriceAnalysisSectionProps> = ({
                 <div className="w-full h-full rounded-full bg-[#F4DCE4]" />
               )}
 
-              {targetPePct !== null && (
-                <div
+              {targetPePct !== null && targetPe !== null && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setActivePopup(
+                      buildWhiteBearPopup({
+                        ticker: stock.ticker,
+                        targetPe,
+                        currentPe: effectivePe,
+                      })
+                    )
+                  }
                   style={{ left: `${targetPePct}%` }}
-                  title={`น้องหมีสีขาว · เป้าหมาย P/E: ${targetPe}`}
-                  className="absolute top-1/2 -translate-x-1/2 -translate-y-1/2 z-10 flex items-center justify-center transition-transform hover:scale-110"
+                  aria-label={`ดูสถานะน้องหมีสีขาว เป้าหมาย P/E ${formatPeNumber(targetPe)}`}
+                  title={`จิ้มเพื่อดูสถานะน้องหมีสีขาว · เป้าหมาย P/E: ${targetPe}`}
+                  className="absolute top-1/2 -translate-x-1/2 -translate-y-1/2 z-10 flex items-center justify-center rounded-full p-0.5 cursor-pointer transition-transform hover:scale-110 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D14B7B]"
                 >
                   <KawaiiWhiteBearMarker
                     size={42}
                     title={`น้องหมีสีขาว · เป้าหมาย P/E: ${targetPe}`}
                   />
-                </div>
+                </button>
               )}
 
-              {peVisual.gaugePct !== null && (
-                <div
+              {peVisual.gaugePct !== null && typeof effectivePe === 'number' && effectivePe > 0 && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setActivePopup(
+                      buildBrownBearPopup({
+                        ticker: stock.ticker,
+                        currentPe: effectivePe,
+                        targetPe,
+                      })
+                    )
+                  }
                   style={{ left: `${peVisual.gaugePct}%` }}
-                  title={`น้องหมีสีน้ำตาล · P/E ปัจจุบัน: ${effectivePe}`}
-                  className="absolute top-1/2 -translate-x-1/2 -translate-y-1/2 z-20 flex items-center justify-center transition-transform hover:scale-110"
+                  aria-label={`ดูสถานะน้องหมีสีน้ำตาล P/E ปัจจุบัน ${formatPeNumber(effectivePe)}`}
+                  title={`จิ้มเพื่อดูสถานะน้องหมีสีน้ำตาล · P/E ปัจจุบัน: ${effectivePe}`}
+                  className="absolute top-1/2 -translate-x-1/2 -translate-y-1/2 z-20 flex items-center justify-center rounded-full p-0.5 cursor-pointer transition-transform hover:scale-110 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D14B7B]"
                 >
                   <KawaiiBrownBearMarker
                     size={46}
                     title={`น้องหมีสีน้ำตาล · P/E ปัจจุบัน: ${effectivePe}`}
                   />
-                </div>
+                </button>
               )}
             </div>
 
@@ -570,13 +604,27 @@ export const PriceAnalysisSection: React.FC<PriceAnalysisSectionProps> = ({
               <span className="text-[#8A6222] font-semibold">25 (กลาง)</span>
               <span className="text-[#9E3B4D] font-semibold">40+ (แพง)</span>
             </div>
+
+            {(peVisual.gaugePct !== null || targetPePct !== null) && (
+              <p className="text-[11px] text-[#8F747F] text-right">
+                จิ้มที่น้องหมีเพื่อดูคำอธิบายสถานะ
+              </p>
+            )}
           </div>
         </div>
 
         {/* Price Range Bar with Kawaii Cat (Current Price) & Dog (Alert Target) */}
         <div className="bg-[#FDF0F4] border border-[#F2D8E1] rounded-xl px-4 sm:px-5 pt-3.5 pb-4">
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-medium text-[#6B535D] mb-14">
-            <span>แถบวัดระดับราคาในช่วง {activeTimeLabel}</span>
+            <span className="inline-flex flex-wrap items-center gap-2">
+              <span>
+                แถบวัดระดับราคาในช่วง {activeTimeLabel}{' '}
+                <span className="text-[11px] font-normal text-[#8F747F]">
+                  · จิ้มที่น้องแมวหรือน้องหมาเพื่อดูสถานะ
+                </span>
+              </span>
+              <TargetGuideGearButton onClick={() => setGuideOpen(true)} />
+            </span>
             <div className="flex flex-wrap items-center gap-2 sm:gap-3 font-mono tabular-nums text-[11px] sm:text-xs">
               <span className="text-[#6B535D]">
                 เข้าใกล้จุดต่ำสุด{' '}
@@ -601,17 +649,29 @@ export const PriceAnalysisSection: React.FC<PriceAnalysisSectionProps> = ({
               const pct = ((alert.targetPrice - summary.low) / span) * 100;
               if (pct < 0 || pct > 100) return null;
               return (
-                <div
+                <button
                   key={alert.id}
+                  type="button"
+                  onClick={() =>
+                    setActivePopup(
+                      buildDogPopup({
+                        ticker: stock.ticker,
+                        currency: stock.currency,
+                        currentPrice: stock.currentPrice,
+                        alert,
+                      })
+                    )
+                  }
                   style={{ left: `${pct}%` }}
-                  title={`น้องหมา · เป้าแจ้งเตือน LINE: ${formatPrice(alert.targetPrice, stock.currency)}`}
-                  className="absolute top-1/2 -translate-x-1/2 -translate-y-1/2 z-10 flex items-center justify-center transition-transform hover:scale-110"
+                  aria-label={`ดูสถานะน้องหมา เป้าแจ้งเตือน ${formatPrice(alert.targetPrice, stock.currency)}`}
+                  title={`จิ้มเพื่อดูสถานะน้องหมา · เป้าแจ้งเตือน LINE: ${formatPrice(alert.targetPrice, stock.currency)}`}
+                  className="absolute top-1/2 -translate-x-1/2 -translate-y-1/2 z-10 flex items-center justify-center rounded-full p-0.5 cursor-pointer transition-transform hover:scale-110 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D14B7B]"
                 >
                   <KawaiiDogMarker
                     size={44}
                     title={`น้องหมา · เป้าแจ้งเตือน LINE: ${formatPrice(alert.targetPrice, stock.currency)}`}
                   />
-                </div>
+                </button>
               );
             })}
 
@@ -620,22 +680,41 @@ export const PriceAnalysisSection: React.FC<PriceAnalysisSectionProps> = ({
               style={{ left: `${summary.positionPct}%` }}
               className="absolute top-1/2 -translate-x-1/2 -translate-y-1/2 z-20"
             >
-              <div
-                style={{
-                  transform: `translateX(${
-                    summary.positionPct < 10 ? '-24%' : summary.positionPct > 90 ? '-76%' : '-50%'
-                  })`,
-                }}
-                className="absolute left-1/2 bottom-full mb-1 px-3 py-1 rounded-full bg-[#D14B7B] text-white text-xs font-mono font-bold shadow-sm whitespace-nowrap tabular-nums"
+              <button
+                type="button"
+                onClick={() =>
+                  setActivePopup(
+                    buildCatPopup({
+                      ticker: stock.ticker,
+                      currency: stock.currency,
+                      currentPrice: stock.currentPrice,
+                      summary,
+                      timeframeLabel: activeTimeLabel,
+                      tickerAlerts,
+                    })
+                  )
+                }
+                aria-label={`ดูสถานะน้องแมว ราคาปัจจุบัน ${formatPrice(stock.currentPrice, stock.currency)}`}
+                title={`จิ้มเพื่อดูสถานะน้องแมว · ราคาปัจจุบัน: ${formatPrice(stock.currentPrice, stock.currency)}`}
+                className="relative block rounded-full cursor-pointer transition-transform hover:scale-110 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D14B7B]"
               >
-                {formatPrice(stock.currentPrice, stock.currency)}
-              </div>
+                <div
+                  style={{
+                    transform: `translateX(${
+                      summary.positionPct < 10 ? '-24%' : summary.positionPct > 90 ? '-76%' : '-50%'
+                    })`,
+                  }}
+                  className="absolute left-1/2 bottom-full mb-1 px-3 py-1 rounded-full bg-[#D14B7B] text-white text-xs font-mono font-bold shadow-sm whitespace-nowrap tabular-nums"
+                >
+                  {formatPrice(stock.currentPrice, stock.currency)}
+                </div>
 
-              <KawaiiCatMarker
-                size={48}
-                className="block transition-transform hover:scale-110"
-                title={`น้องแมว · ราคาปัจจุบัน: ${formatPrice(stock.currentPrice, stock.currency)}`}
-              />
+                <KawaiiCatMarker
+                  size={48}
+                  className="block"
+                  title={`น้องแมว · ราคาปัจจุบัน: ${formatPrice(stock.currentPrice, stock.currency)}`}
+                />
+              </button>
             </div>
           </div>
 
@@ -768,6 +847,9 @@ export const PriceAnalysisSection: React.FC<PriceAnalysisSectionProps> = ({
           </div>
         )}
       </div>
+
+      <KawaiiStatusPopup info={activePopup} onClose={() => setActivePopup(null)} />
+      <TargetGuideModal open={guideOpen} onClose={() => setGuideOpen(false)} />
     </section>
   );
 };

@@ -245,8 +245,23 @@ function getSessionSecret(): string {
   return process.env.SESSION_SECRET?.trim() || appConfig.sessionSecret;
 }
 
+function hasStoredPasscodeHash(): boolean {
+  return Boolean(appConfig.passcodeSalt && appConfig.passcodeHash);
+}
+
+function verifyAdminPasscode(passcode: string): boolean {
+  if (hasStoredPasscodeHash()) {
+    return verifyPasscodeHash(passcode, appConfig.passcodeSalt, appConfig.passcodeHash);
+  }
+  const envPasscode = process.env.ADMIN_PASSCODE?.trim();
+  if (!envPasscode) return false;
+  const a = Buffer.from(passcode);
+  const b = Buffer.from(envPasscode);
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
 function needsPasscodeSetup(): boolean {
-  return !process.env.ADMIN_PASSCODE?.trim() && (!appConfig.passcodeSalt || !appConfig.passcodeHash);
+  return !process.env.ADMIN_PASSCODE?.trim() && !hasStoredPasscodeHash();
 }
 
 function getBangkokDateString(date = new Date()): string {
@@ -1022,7 +1037,7 @@ async function startServer() {
       token: refreshedToken,
       lineConfigured: line.isConfigured,
       maskedUserId: maskId(line.userId),
-      hasEnvPasscode: Boolean(process.env.ADMIN_PASSCODE?.trim()),
+      hasEnvPasscode: false,
       dailyQrPasscode: getDailyQrCode(appConfig, dailyQrDate),
       dailyQrDate,
       passkeys: sanitizePasskeySummaries(appConfig.passkeys),
@@ -1058,15 +1073,7 @@ async function startServer() {
       return;
     }
 
-    const envPasscode = process.env.ADMIN_PASSCODE?.trim();
-    let valid = false;
-    if (envPasscode) {
-      const a = Buffer.from(passcode);
-      const b = Buffer.from(envPasscode);
-      valid = a.length === b.length && crypto.timingSafeEqual(a, b);
-    } else {
-      valid = verifyPasscodeHash(passcode, appConfig.passcodeSalt, appConfig.passcodeHash);
-    }
+    const valid = verifyAdminPasscode(passcode);
 
     if (!valid) {
       const nextFails = (attempt && attempt.lockUntil <= now ? 0 : attempt?.fails || 0) + 1;
@@ -1090,7 +1097,7 @@ async function startServer() {
       token,
       lineConfigured: line.isConfigured,
       maskedUserId: maskId(line.userId),
-      hasEnvPasscode: Boolean(envPasscode),
+      hasEnvPasscode: false,
       dailyQrPasscode: getDailyQrCode(appConfig, dailyQrDate),
       dailyQrDate,
       passkeys: sanitizePasskeySummaries(appConfig.passkeys),
@@ -1339,7 +1346,7 @@ async function startServer() {
       token,
       lineConfigured: line.isConfigured,
       maskedUserId: maskId(line.userId),
-      hasEnvPasscode: Boolean(process.env.ADMIN_PASSCODE?.trim()),
+      hasEnvPasscode: false,
       dailyQrPasscode: getDailyQrCode(appConfig, dailyQrDate),
       dailyQrDate,
       passkeys: sanitizePasskeySummaries(appConfig.passkeys),
@@ -1357,7 +1364,7 @@ async function startServer() {
     res.json({
       lineConfigured: line.isConfigured,
       maskedUserId: maskId(line.userId),
-      hasEnvPasscode: Boolean(process.env.ADMIN_PASSCODE?.trim()),
+      hasEnvPasscode: false,
       dailyQrPasscode: getDailyQrCode(appConfig, dailyQrDate),
       dailyQrDate,
       passkeys: sanitizePasskeySummaries(appConfig.passkeys),
@@ -1425,14 +1432,10 @@ async function startServer() {
   });
 
   app.post('/api/admin/passcode', requireAdmin, (req: Request, res: Response) => {
-    if (process.env.ADMIN_PASSCODE?.trim()) {
-      res.status(400).json({ error: 'ระบบกำลังใช้รหัสลับจากตัวแปรสภาพแวดล้อม (ADMIN_PASSCODE) อยู่ค่ะ' });
-      return;
-    }
     const currentPasscode = typeof req.body?.currentPasscode === 'string' ? req.body.currentPasscode.trim() : '';
     const newPasscode = typeof req.body?.newPasscode === 'string' ? req.body.newPasscode.trim() : '';
 
-    if (!verifyPasscodeHash(currentPasscode, appConfig.passcodeSalt, appConfig.passcodeHash)) {
+    if (!verifyAdminPasscode(currentPasscode)) {
       res.status(401).json({ error: 'รหัสลับปัจจุบันไม่ถูกต้องค่ะ' });
       return;
     }

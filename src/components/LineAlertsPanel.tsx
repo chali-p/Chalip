@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import type { AlertRule, StockSeriesData } from '../types';
 import { computePeriodSummary, formatPrice, isAlertTriggered } from '../utils/stockCalculations';
+import { TargetGuideGearButton, TargetGuideModal } from './TargetGuideModal';
 
 interface LineAlertsPanelProps {
   stock: StockSeriesData;
@@ -54,6 +55,7 @@ export const LineAlertsPanel: React.FC<LineAlertsPanelProps> = ({
   const [savingAlert, setSavingAlert] = useState(false);
   const [alertFeedback, setAlertFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [notifyingId, setNotifyingId] = useState<string | null>(null);
+  const [guideOpen, setGuideOpen] = useState(false);
 
   const parsedPct = useMemo(() => {
     const n = Number(percentInput);
@@ -138,11 +140,12 @@ export const LineAlertsPanel: React.FC<LineAlertsPanelProps> = ({
         <div className="space-y-5">
           <div className="flex flex-wrap items-start justify-between gap-3 pb-4 border-b border-[#F5E2E9]">
             <div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <BellRing className="w-5 h-5 text-[#C73D6E]" />
                 <h2 className="text-lg font-bold text-[#33242A]">
                   คำนวณเป้าราคา &amp; รายการแจ้งเตือนเข้า LINE (%)
                 </h2>
+                <TargetGuideGearButton onClick={() => setGuideOpen(true)} showLabel />
               </div>
               <p className="text-sm text-[#6B535D] mt-0.5">
                 {isAdmin
@@ -363,6 +366,8 @@ export const LineAlertsPanel: React.FC<LineAlertsPanelProps> = ({
           )}
         </div>
       </div>
+
+      <TargetGuideModal open={guideOpen} onClose={() => setGuideOpen(false)} />
     </section>
   );
 };
