@@ -3,8 +3,10 @@ import type {
   CustomUnit,
   DailyBar,
   OhlcDailyBar,
+  StockMeta,
   SupportResistanceLevel,
   TimeframePreset,
+  Top50SortMode,
   YearlyStat,
 } from '../types';
 
@@ -477,4 +479,66 @@ export function computeSupportResistanceLevels(
   };
 }
 
+export interface DailyMoversResult {
+  gainer: StockMeta | null;
+  loser: StockMeta | null;
+  candidateCount: number;
+}
 
+/**
+ * Computes Top Gainer (highest daily changePct) and Top Loser (lowest daily changePct)
+ * from a Top 50 list, optionally excluding penny stocks priced below $5.
+ */
+export function computeDailyMovers(
+  stocks: StockMeta[],
+  minPriceFiveOnly: boolean
+): DailyMoversResult {
+  const pool = minPriceFiveOnly
+    ? stocks.filter((s) => Number.isFinite(s.currentPrice) && s.currentPrice >= 5)
+    : stocks;
+
+  if (pool.length === 0) {
+    return { gainer: null, loser: null, candidateCount: 0 };
+  }
+
+  let gainer = pool[0];
+  let loser = pool[0];
+
+  for (let i = 1; i < pool.length; i++) {
+    const candidate = pool[i];
+    if (
+      candidate.changePct > gainer.changePct ||
+      (candidate.changePct === gainer.changePct && candidate.latestVolume > gainer.latestVolume)
+    ) {
+      gainer = candidate;
+    }
+    if (
+      candidate.changePct < loser.changePct ||
+      (candidate.changePct === loser.changePct && candidate.latestVolume > loser.latestVolume)
+    ) {
+      loser = candidate;
+    }
+  }
+
+  return {
+    gainer,
+    loser,
+    candidateCount: pool.length,
+  };
+}
+
+/**
+ * Sorts a Top 50 stock list by volume rank (default) or daily change percentage.
+ */
+export function sortTop50Stocks(stocks: StockMeta[], sortBy: Top50SortMode): StockMeta[] {
+  if (sortBy === 'volume') {
+    return stocks;
+  }
+  const copy = [...stocks];
+  copy.sort((a, b) => {
+    const diff = sortBy === 'change_desc' ? b.changePct - a.changePct : a.changePct - b.changePct;
+    if (diff !== 0) return diff;
+    return b.latestVolume - a.latestVolume;
+  });
+  return copy;
+}

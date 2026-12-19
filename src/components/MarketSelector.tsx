@@ -9,9 +9,13 @@ import {
   ChevronsLeft,
   PanelRightClose,
   GripVertical,
+  ArrowUpDown,
+  ArrowUp,
+  ArrowDown,
+  RefreshCw,
 } from 'lucide-react';
-import type { StockMeta } from '../types';
-import { formatPrice, formatVolume } from '../utils/stockCalculations';
+import type { StockMeta, Top50SortMode } from '../types';
+import { formatPrice, formatVolume, sortTop50Stocks } from '../utils/stockCalculations';
 
 export type MarketTab = 'search' | 'global' | 'us';
 
@@ -43,6 +47,9 @@ interface MarketSelectorProps {
   onChangeCollapsed: (collapsed: boolean) => void;
   isResizing: boolean;
   onChangeResizing: (resizing: boolean) => void;
+  top50UpdatedAt?: string | null;
+  refreshingTop50?: boolean;
+  onRefreshTop50?: () => void;
 }
 
 const QUICK_PICKS = ['NVDA', 'PLTR', 'ONDS', 'TSLA', 'AAPL', 'BDMS.BK', 'DELTA.BK', 'PTT.BK'];
@@ -74,9 +81,13 @@ export const MarketSelector: React.FC<MarketSelectorProps> = ({
   onChangeCollapsed,
   isResizing,
   onChangeResizing,
+  top50UpdatedAt,
+  refreshingTop50 = false,
+  onRefreshTop50,
 }) => {
   const [searchInput, setSearchInput] = useState('');
   const [listFilter, setListFilter] = useState('');
+  const [sortMode, setSortMode] = useState<Top50SortMode>('volume');
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const dragStartRef = useRef<{ startX: number; startWidth: number } | null>(null);
 
@@ -161,14 +172,16 @@ export const MarketSelector: React.FC<MarketSelectorProps> = ({
 
   const filteredList = useMemo(() => {
     const q = listFilter.trim().toLowerCase();
-    if (!q) return activeList;
-    return activeList.filter(
-      (item) =>
-        item.ticker.toLowerCase().includes(q) ||
-        item.name.toLowerCase().includes(q) ||
-        item.market.toLowerCase().includes(q)
-    );
-  }, [activeList, listFilter]);
+    const matched = !q
+      ? activeList
+      : activeList.filter(
+          (item) =>
+            item.ticker.toLowerCase().includes(q) ||
+            item.name.toLowerCase().includes(q) ||
+            item.market.toLowerCase().includes(q)
+        );
+    return sortTop50Stocks(matched, sortMode);
+  }, [activeList, listFilter, sortMode]);
 
   return (
     <>
@@ -236,12 +249,30 @@ export const MarketSelector: React.FC<MarketSelectorProps> = ({
               </h2>
               {!isNarrow && (
                 <p className="text-[11px] text-[#6B535D] truncate">
-                  กราฟด้านซ้ายขยับปรับขนาดตามอัตโนมัติค่ะ
+                  {top50UpdatedAt
+                    ? `อัปเดตวอลุ่มล่าสุด ${new Date(top50UpdatedAt).toLocaleTimeString('th-TH', {
+                        hour: '2-digit',
+                        minute: '2-digit',
+                        second: '2-digit',
+                      })}`
+                    : 'กราฟด้านซ้ายขยับปรับขนาดตามอัตโนมัติค่ะ'}
                 </p>
               )}
             </div>
 
             <div className="flex items-center gap-1 shrink-0">
+              {onRefreshTop50 && (
+                <button
+                  type="button"
+                  onClick={onRefreshTop50}
+                  disabled={refreshingTop50}
+                  aria-label="อัปเดต Top 50 ล่าสุด"
+                  title="อัปเดต Top 50 ล่าสุด"
+                  className="inline-flex items-center justify-center p-1.5 rounded-lg bg-[#FFFCFD] border border-[#ECC7D4] text-[#6B535D] hover:border-[#D14B7B] hover:text-[#C73D6E] transition-colors cursor-pointer disabled:opacity-60"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${refreshingTop50 ? 'animate-spin' : ''}`} />
+                </button>
+              )}
               <button
                 type="button"
                 onClick={handleToggleCompactWidth}
@@ -389,6 +420,46 @@ export const MarketSelector: React.FC<MarketSelectorProps> = ({
                 />
               </div>
 
+              {/* Sort Controls by Daily Change % */}
+              <div className="flex flex-wrap items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => setSortMode('volume')}
+                  className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] sm:text-[11px] font-semibold border transition-colors cursor-pointer whitespace-nowrap ${
+                    sortMode === 'volume'
+                      ? 'bg-[#D14B7B] border-[#D14B7B] text-white'
+                      : 'bg-[#FDF4F7] border-[#ECC7D4] text-[#6B535D] hover:border-[#D14B7B] hover:text-[#C73D6E]'
+                  }`}
+                >
+                  <ArrowUpDown className="w-3 h-3 shrink-0" />
+                  <span>{isNarrow ? 'วอลุ่ม' : 'อันดับวอลุ่ม'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSortMode('change_desc')}
+                  className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] sm:text-[11px] font-semibold border transition-colors cursor-pointer whitespace-nowrap ${
+                    sortMode === 'change_desc'
+                      ? 'bg-[#356349] border-[#356349] text-white'
+                      : 'bg-[#EEF5F0] border-[#C5DEC9] text-[#356349] hover:border-[#6FA183]'
+                  }`}
+                >
+                  <ArrowUp className="w-3 h-3 shrink-0" />
+                  <span>{isNarrow ? '% มาก→น้อย' : '% เปลี่ยนแปลง (มากไปน้อย)'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSortMode('change_asc')}
+                  className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] sm:text-[11px] font-semibold border transition-colors cursor-pointer whitespace-nowrap ${
+                    sortMode === 'change_asc'
+                      ? 'bg-[#9E3B4D] border-[#9E3B4D] text-white'
+                      : 'bg-[#FCEEEF] border-[#ECC5CC] text-[#9E3B4D] hover:border-[#D14B7B]'
+                  }`}
+                >
+                  <ArrowDown className="w-3 h-3 shrink-0" />
+                  <span>{isNarrow ? '% น้อย→มาก' : '% เปลี่ยนแปลง (น้อยไปมาก)'}</span>
+                </button>
+              </div>
+
               <div className="flex-1 min-h-0 border border-[#F2D8E1] rounded-xl overflow-hidden bg-[#FFFCFD]">
                 <div className="h-full overflow-y-auto">
                   {isNarrow ? (
@@ -457,7 +528,31 @@ export const MarketSelector: React.FC<MarketSelectorProps> = ({
                           <th className="py-2.5 px-2 w-8 text-center">#</th>
                           <th className="py-2.5 px-2">หุ้น / บริษัท</th>
                           <th className="py-2.5 px-2 text-right">ล่าสุด</th>
-                          <th className="py-2.5 px-2 text-right">เปลี่ยน</th>
+                          <th className="py-2.5 px-2 text-right">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setSortMode((prev) =>
+                                  prev === 'change_desc'
+                                    ? 'change_asc'
+                                    : prev === 'change_asc'
+                                      ? 'volume'
+                                      : 'change_desc'
+                                )
+                              }
+                              title="คลิกเพื่อสลับเรียงลำดับตาม % เปลี่ยนแปลง"
+                              className="inline-flex items-center justify-end gap-1 hover:text-[#C73D6E] cursor-pointer"
+                            >
+                              <span>เปลี่ยน</span>
+                              {sortMode === 'change_desc' ? (
+                                <ArrowUp className="w-3 h-3 text-[#356349]" />
+                              ) : sortMode === 'change_asc' ? (
+                                <ArrowDown className="w-3 h-3 text-[#9E3B4D]" />
+                              ) : (
+                                <ArrowUpDown className="w-3 h-3 opacity-60" />
+                              )}
+                            </button>
+                          </th>
                           <th className="py-2.5 px-2 text-right">วอลุ่ม</th>
                         </tr>
                       </thead>

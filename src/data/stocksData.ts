@@ -306,6 +306,60 @@ function mulberry32(seed: number) {
   };
 }
 
+export function registerLiveStockMeta(items: StockMeta[]): void {
+  for (const item of items) {
+    const ticker = item.ticker.trim().toUpperCase();
+    if (!ticker) continue;
+    STOCK_MAP.set(ticker, item);
+  }
+}
+
+export function mergeLiveTop50Items(
+  rawItems: Array<{
+    rank?: number;
+    ticker: string;
+    name?: string;
+    market?: string;
+    currency?: string;
+    currentPrice?: number;
+    latestVolume?: number;
+    changePct?: number;
+  }>
+): StockMeta[] {
+  return rawItems.map((raw, idx) => {
+    const ticker = raw.ticker.trim().toUpperCase();
+    const base = getOrBuildStockMeta(ticker);
+    const name = raw.name?.trim() || base.name;
+    const market = raw.market?.trim() || base.market;
+    const currency = raw.currency?.trim() || base.currency;
+    const currentPrice =
+      typeof raw.currentPrice === 'number' && Number.isFinite(raw.currentPrice) && raw.currentPrice > 0
+        ? raw.currentPrice
+        : base.currentPrice;
+    const latestVolume =
+      typeof raw.latestVolume === 'number' && Number.isFinite(raw.latestVolume) && raw.latestVolume >= 0
+        ? raw.latestVolume
+        : base.latestVolume;
+    const changePct =
+      typeof raw.changePct === 'number' && Number.isFinite(raw.changePct)
+        ? raw.changePct
+        : base.changePct;
+
+    return {
+      ...base,
+      rank: typeof raw.rank === 'number' ? raw.rank : idx + 1,
+      ticker,
+      name,
+      market,
+      currency,
+      currentPrice,
+      latestVolume,
+      changePct,
+      profile: makeFallbackProfile(ticker, name, market),
+    };
+  });
+}
+
 export function getOrBuildStockMeta(tickerInput: string): StockMeta {
   const ticker = tickerInput.trim().toUpperCase();
   const existing = STOCK_MAP.get(ticker);

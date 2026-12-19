@@ -52,6 +52,7 @@ export interface StockSeriesData extends StockMeta {
 export type TimeframePreset = '1M' | '3M' | '6M' | '9M' | '1Y' | '2Y' | '3Y' | '4Y' | '5Y' | 'All';
 export type CustomUnit = 'days' | 'months' | 'years';
 export type ChartDisplayType = 'line' | 'candlestick';
+export type Top50SortMode = 'volume' | 'change_desc' | 'change_asc';
 
 export interface YearlyStat {
   year: number;

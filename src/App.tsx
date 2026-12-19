@@ -12,12 +12,15 @@ import { LineAlertsPanel } from './components/LineAlertsPanel';
 import { ManageRadarView } from './components/ManageRadarView';
 import { AdminSettingsContent, AdminSettingsModal, UnlockModal } from './components/AdminModals';
 import { LiveNotificationBanner } from './components/LiveNotificationBanner';
+import { DailyMoversSummaryBar } from './components/DailyMoversSummaryBar';
 import { PublicGuestbookView } from './components/PublicGuestbookView';
 import {
   GLOBAL_TOP_50,
   US_TOP_50,
   buildFallbackStockData,
   getOrBuildStockMeta,
+  mergeLiveTop50Items,
+  registerLiveStockMeta,
 } from './data/stocksData';
 import type {
   AlertRule,
@@ -26,6 +29,7 @@ import type {
   LiveNotificationItem,
   LiveQuoteSummary,
   NotificationHistoryItem,
+  StockMeta,
   StockSeriesData,
   TaskRadarItem,
   TimeframePreset,
@@ -51,6 +55,8 @@ export default function App() {
 
   // Stock Radar Selection State
   const [activeTab, setActiveTab] = useState<MarketTab>('us');
+  const [activeTop50Market, setActiveTop50Market] = useState<'us' | 'global'>('us');
+  const [minPriceFiveOnly, setMinPriceFiveOnly] = useState<boolean>(false);
   const [marketDrawerOpen, setMarketDrawerOpen] = useState<boolean>(false);
   const [drawerWidth, setDrawerWidth] = useState<number>(getInitialDrawerWidth);
   const [drawerCollapsed, setDrawerCollapsed] = useState<boolean>(false);
@@ -61,6 +67,10 @@ export default function App() {
   const [selectedTicker, setSelectedTicker] = useState<string>('NVDA');
   const [stockData, setStockData] = useState<StockSeriesData>(() => buildFallbackStockData('NVDA'));
   const [loadingTicker, setLoadingTicker] = useState<boolean>(false);
+  const [usTop50, setUsTop50] = useState<StockMeta[]>(US_TOP_50);
+  const [globalTop50, setGlobalTop50] = useState<StockMeta[]>(GLOBAL_TOP_50);
+  const [top50UpdatedAt, setTop50UpdatedAt] = useState<string | null>(null);
+  const [refreshingTop50, setRefreshingTop50] = useState<boolean>(false);
 
   // Timeframe & Chart Mode State (synced between Top Cover Chart & Analysis Panel)
   const [preset, setPreset] = useState<TimeframePreset | null>('1Y');
@@ -266,7 +276,10 @@ export default function App() {
       }
     }
 
-    const topMover = US_TOP_50.find((s) => Math.abs(s.changePct) >= 5.0);
+    const activeMarketList = activeTop50Market === 'global' ? globalTop50 : usTop50;
+    const topMover = [...activeMarketList]
+      .filter((s) => Math.abs(s.changePct) >= 5.0)
+      .sort((a, b) => Math.abs(b.changePct) - Math.abs(a.changePct))[0];
     if (topMover) {
       const moverId = `mover-${topMover.ticker}`;
       if (!dismissedIds.has(moverId)) {
@@ -282,7 +295,60 @@ export default function App() {
     }
 
     setNotifications(nextNotifications.slice(0, 2));
-  }, [alerts, stockData, dismissedIds]);
+  }, [alerts, stockData, dismissedIds, usTop50, globalTop50, activeTop50Market]);
+
+  // Continuously fetch live Top 50 US & Global volume stocks every 30s + on tab focus
+  const refreshTop50 = useCallback(async (force = false) => {
+    setRefreshingTop50(true);
+    try {
+      const res = await fetch(`/api/top50${force ? '?refresh=1' : ''}`);
+      if (!res.ok) return;
+      const json = await res.json();
+      if (Array.isArray(json?.usTop50) && json.usTop50.length > 0) {
+        const mergedUs = mergeLiveTop50Items(json.usTop50);
+        registerLiveStockMeta(mergedUs);
+        setUsTop50(mergedUs);
+      }
+      if (Array.isArray(json?.globalTop50) && json.globalTop50.length > 0) {
+        const mergedGlobal = mergeLiveTop50Items(json.globalTop50);
+        registerLiveStockMeta(mergedGlobal);
+        setGlobalTop50(mergedGlobal);
+      }
+      if (typeof json?.updatedAt === 'string') {
+        setTop50UpdatedAt(json.updatedAt);
+      }
+    } catch {
+      // Keep current snapshot smoothly
+    } finally {
+      setRefreshingTop50(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void refreshTop50(false);
+    let lastRefreshMs = Date.now();
+
+    const interval = setInterval(() => {
+      lastRefreshMs = Date.now();
+      void refreshTop50(false);
+    }, 30_000);
+
+    const handleVisible = () => {
+      if (document.visibilityState === 'hidden') return;
+      const now = Date.now();
+      if (now - lastRefreshMs < 15_000) return;
+      lastRefreshMs = now;
+      void refreshTop50(false);
+    };
+
+    document.addEventListener('visibilitychange', handleVisible);
+    window.addEventListener('focus', handleVisible);
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener('visibilitychange', handleVisible);
+      window.removeEventListener('focus', handleVisible);
+    };
+  }, [refreshTop50]);
 
   // Periodic quote refresh every 60s
   useEffect(() => {
@@ -634,6 +700,9 @@ export default function App() {
   };
 
   const handleSelectMarketTab = (tab: MarketTab) => {
+    if (tab === 'us' || tab === 'global') {
+      setActiveTop50Market(tab);
+    }
     if (activeView === 'stocks' && marketDrawerOpen && !drawerCollapsed && activeTab === tab) {
       setMarketDrawerOpen(false);
       return;
@@ -740,6 +809,26 @@ export default function App() {
 
         {activeView === 'stocks' && (
           <>
+            <DailyMoversSummaryBar
+              activeMarket={activeTop50Market}
+              onChangeMarket={(market) => {
+                setActiveTop50Market(market);
+                setActiveTab(market);
+              }}
+              usTop50={usTop50}
+              globalTop50={globalTop50}
+              minPriceFiveOnly={minPriceFiveOnly}
+              onToggleMinPriceFive={() => setMinPriceFiveOnly((prev) => !prev)}
+              selectedTicker={stockData.ticker}
+              onSelectTicker={(ticker) => {
+                loadTicker(ticker);
+                setActiveView('stocks');
+              }}
+              updatedAt={top50UpdatedAt}
+              isRefreshing={refreshingTop50}
+              onRefresh={() => void refreshTop50(true)}
+            />
+
             <PriceAnalysisSection
               stock={stockData}
               preset={preset}
@@ -866,7 +955,12 @@ export default function App() {
         isOpen={marketDrawerOpen}
         onClose={() => setMarketDrawerOpen(false)}
         activeTab={activeTab}
-        onChangeTab={setActiveTab}
+        onChangeTab={(tab) => {
+          setActiveTab(tab);
+          if (tab === 'us' || tab === 'global') {
+            setActiveTop50Market(tab);
+          }
+        }}
         selectedTicker={stockData.ticker}
         onSelectTicker={(ticker) => {
           loadTicker(ticker);
@@ -874,8 +968,8 @@ export default function App() {
             setMarketDrawerOpen(false);
           }
         }}
-        globalTop50={GLOBAL_TOP_50}
-        usTop50={US_TOP_50}
+        globalTop50={globalTop50}
+        usTop50={usTop50}
         loadingTicker={loadingTicker}
         drawerWidth={effectiveDrawerWidth}
         onChangeDrawerWidth={setDrawerWidth}
@@ -883,6 +977,9 @@ export default function App() {
         onChangeCollapsed={setDrawerCollapsed}
         isResizing={isResizingDrawer}
         onChangeResizing={setIsResizingDrawer}
+        top50UpdatedAt={top50UpdatedAt}
+        refreshingTop50={refreshingTop50}
+        onRefreshTop50={() => void refreshTop50(true)}
       />
 
       {qrDrawerModalOpen && (

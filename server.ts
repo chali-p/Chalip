@@ -482,6 +482,7 @@ interface LiveQuoteSummary {
   companyName: string;
   currency: string;
   currentPrice: number;
+  changePct?: number | null;
   currentPe: number | null;
   source: string;
 }
@@ -667,6 +668,7 @@ async function fetchYahooQuotes(tickers: string[]): Promise<Map<string, LiveQuot
             longName?: string;
             currency?: string;
             regularMarketPrice?: number;
+            regularMarketChangePercent?: number;
             trailingPE?: number;
           }>;
         };
@@ -683,12 +685,16 @@ async function fetchYahooQuotes(tickers: string[]): Promise<Map<string, LiveQuot
           typeof peRaw === 'number' && Number.isFinite(peRaw) && peRaw > 0
             ? Number(peRaw.toFixed(2))
             : null;
+        const chgRaw = row.regularMarketChangePercent;
+        const changePct =
+          typeof chgRaw === 'number' && Number.isFinite(chgRaw) ? Number(chgRaw.toFixed(2)) : null;
         out.set(norm, {
           ticker: norm,
           googleSymbol: toGoogleFinanceSymbol(norm),
           companyName: cleanCompanyName(row.longName || row.shortName, norm),
           currency: (row.currency || (norm.endsWith('.BK') ? 'THB' : 'USD')).toUpperCase(),
           currentPrice: Number(row.regularMarketPrice.toFixed(2)),
+          changePct,
           currentPe,
           source: 'Yahoo Finance',
         });
@@ -868,6 +874,257 @@ async function lookupLiveStockSummaries(rawTickers: string[]): Promise<Map<strin
   return result;
 }
 
+interface Top50LiveRow {
+  rank: number;
+  ticker: string;
+  name: string;
+  market: string;
+  currency: string;
+  currentPrice: number;
+  latestVolume: number;
+  changePct: number;
+}
+
+interface Top50CacheState {
+  live: boolean;
+  updatedAt: string;
+  fetchedAtMs: number;
+  usTop50: Top50LiveRow[];
+  globalTop50: Top50LiveRow[];
+}
+
+const TOP50_CACHE_TTL_MS = 25_000;
+
+const TOP50_US_FALLBACK_TICKERS = [
+  'NVDA', 'TSLA', 'PLTR', 'ONDS', 'AAPL', 'AMD', 'SOFI', 'INTC', 'F', 'MARA',
+  'AMZN', 'LCID', 'SMCI', 'RIVN', 'NIO', 'BAC', 'T', 'PFE', 'SNAP', 'HOOD',
+  'SOUN', 'NU', 'VALE', 'MSFT', 'GOOGL', 'META', 'RIOT', 'CLSK', 'AAL', 'CCL',
+  'AVGO', 'MU', 'UBER', 'COIN', 'RKLB', 'IONQ', 'ASTS', 'LUNR', 'WBD', 'SIRI',
+  'PYPL', 'SHOP', 'ARM', 'ORCL', 'QCOM', 'DKNG', 'CRM', 'ROKU', 'NFLX', 'SQ',
+];
+
+const TOP50_GLOBAL_EXTRA_TICKERS = [
+  'TSM', '9988.HK', '0700.HK', '7203.T', '005930.KS', 'ASML',
+  'BDMS.BK', 'PTT.BK', 'KBANK.BK', 'DELTA.BK', 'ADVANC.BK', 'AOT.BK', 'CPALL.BK', 'SCB.BK',
+  'BABA', 'SONY', 'SAP', 'NVO', 'SHEL', 'HSBC',
+];
+
+let top50Cache: Top50CacheState | null = null;
+let top50InFlight: Promise<Top50CacheState> | null = null;
+
+function formatYahooExchangeName(exchange?: string, fullExchangeName?: string, ticker = ''): string {
+  const ex = (exchange || '').toUpperCase();
+  if (ticker.endsWith('.BK') || ex === 'SET') return 'SET Thailand';
+  if (ticker.endsWith('.HK') || ex === 'HKG') return 'HKEX';
+  if (ticker.endsWith('.T') || ex === 'JPX') return 'TSE Tokyo';
+  if (ticker.endsWith('.KS') || ex === 'KSC') return 'KRX Seoul';
+  if (ex === 'NMS' || ex === 'NGM' || ex === 'NCM' || ex === 'NAS') return 'NASDAQ';
+  if (ex === 'NYQ') return 'NYSE';
+  if (ex === 'ASE' || ex === 'PCX') return 'NYSE Arca';
+  return (fullExchangeName || ex || 'US Equity').slice(0, 28);
+}
+
+interface RawYahooMarketQuote {
+  symbol?: string;
+  shortName?: string;
+  longName?: string;
+  exchange?: string;
+  fullExchangeName?: string;
+  currency?: string;
+  regularMarketPrice?: number;
+  regularMarketVolume?: number;
+  regularMarketChangePercent?: number;
+}
+
+function mapYahooMarketQuote(row: RawYahooMarketQuote): Omit<Top50LiveRow, 'rank'> | null {
+  if (
+    !row.symbol ||
+    typeof row.regularMarketPrice !== 'number' ||
+    !Number.isFinite(row.regularMarketPrice) ||
+    row.regularMarketPrice <= 0
+  ) {
+    return null;
+  }
+  const ticker = normalizeTickerSymbol(row.symbol);
+  if (!/^[A-Z0-9.\-^]{1,18}$/.test(ticker)) return null;
+  const vol =
+    typeof row.regularMarketVolume === 'number' && Number.isFinite(row.regularMarketVolume) && row.regularMarketVolume >= 0
+      ? Math.round(row.regularMarketVolume)
+      : 0;
+  const chg =
+    typeof row.regularMarketChangePercent === 'number' && Number.isFinite(row.regularMarketChangePercent)
+      ? Number(row.regularMarketChangePercent.toFixed(2))
+      : 0;
+  return {
+    ticker,
+    name: cleanCompanyName(row.longName || row.shortName, ticker),
+    market: formatYahooExchangeName(row.exchange, row.fullExchangeName, ticker),
+    currency: (row.currency || (ticker.endsWith('.BK') ? 'THB' : 'USD')).toUpperCase(),
+    currentPrice: Number(row.regularMarketPrice.toFixed(2)),
+    latestVolume: vol,
+    changePct: chg,
+  };
+}
+
+async function fetchYahooMostActives(count = 55): Promise<Array<Omit<Top50LiveRow, 'rank'>>> {
+  const ua = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36';
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const session = await getYahooSession(attempt > 0);
+    if (!session) continue;
+    try {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 7000);
+      const url = `https://query1.finance.yahoo.com/v1/finance/screener/predefined/saved?scrIds=most_actives&count=${count}&crumb=${encodeURIComponent(session.crumb)}`;
+      const res = await fetch(url, {
+        headers: {
+          'User-Agent': ua,
+          Cookie: session.cookie,
+        },
+        signal: controller.signal,
+      });
+      clearTimeout(timer);
+      if (res.status === 401 || res.status === 403) {
+        yahooSessionCache = null;
+        continue;
+      }
+      if (!res.ok) break;
+      const json = (await res.json()) as {
+        finance?: {
+          result?: Array<{
+            quotes?: RawYahooMarketQuote[];
+          }>;
+        };
+      };
+      const quotes = json?.finance?.result?.[0]?.quotes || [];
+      const mapped = quotes
+        .map(mapYahooMarketQuote)
+        .filter((item): item is Omit<Top50LiveRow, 'rank'> => Boolean(item && item.latestVolume > 0));
+      if (mapped.length > 0) return mapped;
+    } catch {
+      // Retry or fallback
+    }
+  }
+  return [];
+}
+
+async function fetchYahooBatchMarketItems(tickers: string[]): Promise<Array<Omit<Top50LiveRow, 'rank'>>> {
+  if (tickers.length === 0) return [];
+  const ua = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36';
+  const results: Array<Omit<Top50LiveRow, 'rank'>> = [];
+
+  for (let i = 0; i < tickers.length; i += 65) {
+    const chunk = tickers.slice(i, i + 65);
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const session = await getYahooSession(attempt > 0);
+      if (!session) continue;
+      try {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 7000);
+        const url = `https://query2.finance.yahoo.com/v7/finance/quote?symbols=${encodeURIComponent(
+          chunk.join(',')
+        )}&crumb=${encodeURIComponent(session.crumb)}`;
+        const res = await fetch(url, {
+          headers: {
+            'User-Agent': ua,
+            Cookie: session.cookie,
+          },
+          signal: controller.signal,
+        });
+        clearTimeout(timer);
+        if (res.status === 401 || res.status === 403) {
+          yahooSessionCache = null;
+          continue;
+        }
+        if (!res.ok) break;
+        const json = (await res.json()) as {
+          quoteResponse?: {
+            result?: RawYahooMarketQuote[];
+          };
+        };
+        const rows = json?.quoteResponse?.result || [];
+        for (const r of rows) {
+          const item = mapYahooMarketQuote(r);
+          if (item) results.push(item);
+        }
+        break;
+      } catch {
+        // Retry or fallback
+      }
+    }
+  }
+  return results;
+}
+
+function rankTop50(items: Array<Omit<Top50LiveRow, 'rank'>>): Top50LiveRow[] {
+  const dedup = new Map<string, Omit<Top50LiveRow, 'rank'>>();
+  for (const item of items) {
+    if (!dedup.has(item.ticker)) {
+      dedup.set(item.ticker, item);
+    }
+  }
+  return Array.from(dedup.values())
+    .sort((a, b) => b.latestVolume - a.latestVolume)
+    .slice(0, 50)
+    .map((item, idx) => ({ ...item, rank: idx + 1 }));
+}
+
+async function getLiveTop50Payload(forceRefresh = false): Promise<Top50CacheState> {
+  if (!forceRefresh && top50Cache && Date.now() - top50Cache.fetchedAtMs < TOP50_CACHE_TTL_MS) {
+    return top50Cache;
+  }
+  if (top50InFlight) {
+    return top50InFlight;
+  }
+
+  top50InFlight = (async () => {
+    try {
+      const [screenerUs, globalExtras] = await Promise.all([
+        fetchYahooMostActives(55),
+        fetchYahooBatchMarketItems(TOP50_GLOBAL_EXTRA_TICKERS),
+      ]);
+
+      let usPool = screenerUs;
+      if (usPool.length < 40) {
+        const fallbackUs = await fetchYahooBatchMarketItems(TOP50_US_FALLBACK_TICKERS);
+        usPool = [...usPool, ...fallbackUs];
+      }
+
+      const usTop50 = rankTop50(usPool);
+      const globalTop50 = rankTop50([...globalExtras, ...usTop50]);
+
+      if (usTop50.length > 0 && globalTop50.length > 0) {
+        const next: Top50CacheState = {
+          live: true,
+          updatedAt: new Date().toISOString(),
+          fetchedAtMs: Date.now(),
+          usTop50,
+          globalTop50,
+        };
+        top50Cache = next;
+        return next;
+      }
+    } catch {
+      // Fall back to last good cache or empty signal
+    }
+
+    if (top50Cache) {
+      return top50Cache;
+    }
+
+    return {
+      live: false,
+      updatedAt: new Date().toISOString(),
+      fetchedAtMs: Date.now(),
+      usTop50: [],
+      globalTop50: [],
+    };
+  })().finally(() => {
+    top50InFlight = null;
+  });
+
+  return top50InFlight;
+}
+
 // Per-IP brute-force protection for daily QR & admin unlock
 const dailyQrAttemptMap = new Map<string, { fails: number; lockUntil: number }>();
 const unlockAttemptMap = new Map<string, { fails: number; lockUntil: number }>();
@@ -916,6 +1173,24 @@ async function startServer() {
   setInterval(() => {
     void notifyDailyQrCodeIfNewDay();
   }, 15 * 60 * 1000);
+
+  // Warm & continuously refresh live Top 50 US and Global volume rankings every 30s
+  void getLiveTop50Payload(true);
+  setInterval(() => {
+    void getLiveTop50Payload(true);
+  }, 30 * 1000);
+
+  // Live Top 50 US & Global Most Active stocks by volume (public read-only)
+  app.get('/api/top50', async (req: Request, res: Response) => {
+    const force = req.query.refresh === '1' || req.query.refresh === 'true';
+    const data = await getLiveTop50Payload(force);
+    res.json({
+      live: data.live,
+      updatedAt: data.updatedAt,
+      usTop50: data.usTop50,
+      globalTop50: data.globalTop50,
+    });
+  });
 
   // Bootstrap non-sensitive public state (read-only radar items are public; settings, daily QR code, LINE config & all mutations stay Admin-gated)
   app.get('/api/bootstrap', (req: Request, res: Response) => {
@@ -1941,7 +2216,11 @@ async function startServer() {
       const latest = history[history.length - 1];
       const prev = history[history.length - 2] || latest;
       const currentPrice = result.meta?.regularMarketPrice || latest.close;
-      const changePct = prev.close > 0 ? ((currentPrice - prev.close) / prev.close) * 100 : 0;
+      const fallbackChangePct = prev.close > 0 ? ((currentPrice - prev.close) / prev.close) * 100 : 0;
+      const changePct =
+        typeof liveQuote?.changePct === 'number' && Number.isFinite(liveQuote.changePct)
+          ? liveQuote.changePct
+          : Number(fallbackChangePct.toFixed(2));
 
       res.json({
         live: true,
@@ -1950,7 +2229,7 @@ async function startServer() {
         currency: result.meta?.currency || (ticker.endsWith('.BK') ? 'THB' : 'USD'),
         currentPrice: Number(currentPrice.toFixed(2)),
         latestVolume: result.meta?.regularMarketVolume || latest.volume,
-        changePct: Number(changePct.toFixed(2)),
+        changePct,
         currentPe: liveQuote?.currentPe ?? null,
         peSource: liveQuote?.source ?? null,
         history,
